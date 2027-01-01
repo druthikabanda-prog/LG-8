@@ -11,7 +11,7 @@ const PORT = Number.parseInt(process.env.PORT, 10) || 5000;
 const MONGODB_URL = String(process.env.MONGODB_URL || '').trim();
 const SECRET_KEY = String(process.env.SECRET_KEY || '').trim();
 
-const DEFAULT_MONGODB_DB_NAME = 'aurora_placements';
+const DEFAULT_MONGODB_DB_NAME = 'CollegePlacementDB';
 
 function extractDbNameFromUrl(url) {
   if (!url) return null;
