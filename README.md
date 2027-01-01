@@ -47,9 +47,9 @@ npm install
 ### 2. Configure `backend/.env`
 Copy `backend/.env.example` to `backend/.env` (ignored by Git) and fill in your private credentials:
 ```env
-MONGODB_URI=mongodb+srv://<username>:<password>@<cluster>.mongodb.net/CollegePlacementDB?retryWrites=true&w=majority
+MONGODB_URL=mongodb+srv://<username>:<password>@<cluster>.mongodb.net/
 MONGODB_DB_NAME=CollegePlacementDB
-JWT_SECRET=<generate with: node -e "console.log(require('crypto').randomBytes(48).toString('hex'))">
+SECRET_KEY=<generate with: node -e "console.log(require('crypto').randomBytes(48).toString('hex'))">
 ```
 > **Important**: Never commit `backend/.env` or share real passwords. Ensure line 1 of `.env` contains no stray URI text.
 

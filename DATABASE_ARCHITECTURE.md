@@ -6,7 +6,7 @@ CampusPlace uses a **dual-database architecture** combining **MongoDB Atlas** (v
 
 ## 1. MongoDB Atlas (`CollegePlacementDB`)
 
-Connection is configured via `MONGODB_URI` and `MONGODB_DB_NAME=CollegePlacementDB` in `backend/.env` (never committed to Git).
+Connection is configured via `MONGODB_URL` in `backend/.env` (never committed to Git). Defaults to `CollegePlacementDB` if no database name is included in the URL.
 
 ### Collections & Schemas
 
