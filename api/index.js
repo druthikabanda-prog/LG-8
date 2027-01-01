@@ -37,9 +37,14 @@ async function ensureDatabases() {
 }
 
 module.exports = async function handler(req, res) {
+  const reqUrl = String(req.url || '/');
+  const isApi = reqUrl === '/api' || reqUrl.startsWith('/api/');
+
   try {
     loadModules();
-    await ensureDatabases();
+    if (isApi) {
+      await ensureDatabases();
+    }
   } catch (err) {
     console.error('[VercelAPI] Startup error:', err.stack || err.message);
     return res.status(503).json({
@@ -48,5 +53,6 @@ module.exports = async function handler(req, res) {
       hint: 'Verify MONGODB_URI and JWT_SECRET are set in Vercel Environment Variables and 0.0.0.0/0 is allowed in MongoDB Atlas Network Access.',
     });
   }
+
   return app(req, res);
 };
