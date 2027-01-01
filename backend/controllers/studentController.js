@@ -40,6 +40,10 @@ const updateMyProfile = asyncHandler(async (req, res) => {
     passingYear,
     activeBacklogs,
     skills,
+    specialization,
+    softSkills,
+    certifications,
+    projects,
     phone,
     bio,
     linkedinUrl,
@@ -90,6 +94,28 @@ const updateMyProfile = asyncHandler(async (req, res) => {
     student.skills = Array.isArray(skills)
       ? skills
       : String(skills).split(',').map((s) => s.trim()).filter(Boolean);
+  }
+  if (specialization !== undefined) student.specialization = String(specialization).trim().slice(0, 100);
+  if (softSkills !== undefined) {
+    student.softSkills = Array.isArray(softSkills)
+      ? softSkills
+      : String(softSkills).split(',').map((s) => s.trim()).filter(Boolean);
+  }
+  if (certifications !== undefined) {
+    student.certifications = Array.isArray(certifications)
+      ? certifications
+      : String(certifications).split(/[\r\n,]+/).map((s) => s.trim()).filter(Boolean);
+  }
+  if (projects !== undefined && Array.isArray(projects)) {
+    student.projects = projects
+      .slice(0, 15)
+      .map((item) => ({
+        title: String(item?.title || '').trim().slice(0, 120),
+        techStack: String(item?.techStack || '').trim().slice(0, 200),
+        description: String(item?.description || '').trim().slice(0, 600),
+        link: String(item?.link || '').trim().slice(0, 200),
+      }))
+      .filter((item) => item.title || item.techStack || item.description || item.link);
   }
   if (phone !== undefined) student.phone = String(phone).trim();
   if (bio !== undefined) student.bio = String(bio).trim();
@@ -357,12 +383,15 @@ const uploadMyResume = asyncHandler(async (req, res) => {
   // Delete previous resume file to avoid orphaned files
   const previousStored = student.resume && student.resume.storedFilename;
 
+  // Store base64 buffer in MongoDB as persistent fallback for serverless hosts (max 2 MB PDF)
+  const pdfBuffer = await fs.promises.readFile(uploadedPath);
   student.resume = {
     storedFilename: req.file.filename,
     originalFilename: sanitizeOriginalFilename(req.file.originalname),
     mimeType: 'application/pdf',
     sizeBytes: req.file.size,
     uploadedAt: new Date(),
+    contentBase64: pdfBuffer.toString('base64'),
   };
 
   await student.save();
@@ -393,36 +422,49 @@ const uploadMyResume = asyncHandler(async (req, res) => {
 /**
  * Helper to stream a PDF resume securely from outside public/ using fs.createReadStream.
  */
-function streamResumeFile(res, storedFilename, downloadName) {
-  if (!storedFilename) {
+function streamResumeFile(res, storedFilename, downloadName, fallbackBase64 = null) {
+  if (!storedFilename && !fallbackBase64) {
     throw new AppError('No resume file has been uploaded for this student.', 404);
   }
 
-  const safeBasename = path.basename(storedFilename);
-  const fullPath = path.resolve(env.RESUME_UPLOAD_DIR, safeBasename);
-
-  if (!fullPath.startsWith(path.resolve(env.RESUME_UPLOAD_DIR) + path.sep)) {
-    throw new AppError('Invalid file path.', 400);
-  }
-
-  if (!fs.existsSync(fullPath)) {
-    throw new AppError('Resume file not found on server storage.', 404);
-  }
-
   const safeDownloadName = sanitizeOriginalFilename(downloadName || 'resume.pdf');
-  res.setHeader('Content-Type', 'application/pdf');
-  res.setHeader('Content-Disposition', `attachment; filename="${safeDownloadName}"`);
-  res.setHeader('X-Content-Type-Options', 'nosniff');
 
-  const stream = fs.createReadStream(fullPath);
-  stream.on('error', () => {
-    if (!res.headersSent) {
-      res.status(500).json({ success: false, message: 'Error reading resume file.' });
-    } else {
-      res.destroy();
+  if (storedFilename) {
+    const safeBasename = path.basename(storedFilename);
+    const fullPath = path.resolve(env.RESUME_UPLOAD_DIR, safeBasename);
+
+    if (!fullPath.startsWith(path.resolve(env.RESUME_UPLOAD_DIR) + path.sep)) {
+      throw new AppError('Invalid file path.', 400);
     }
-  });
-  stream.pipe(res);
+
+    if (fs.existsSync(fullPath)) {
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="${safeDownloadName}"`);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+
+      const stream = fs.createReadStream(fullPath);
+      stream.on('error', () => {
+        if (!res.headersSent) {
+          res.status(500).json({ success: false, message: 'Error reading resume file.' });
+        } else {
+          res.destroy();
+        }
+      });
+      stream.pipe(res);
+      return;
+    }
+  }
+
+  if (fallbackBase64) {
+    const buf = Buffer.from(fallbackBase64, 'base64');
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${safeDownloadName}"`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.send(buf);
+    return;
+  }
+
+  throw new AppError('Resume file not found on server storage.', 404);
 }
 
 /**
@@ -431,7 +473,7 @@ function streamResumeFile(res, storedFilename, downloadName) {
  */
 const downloadStudentResume = asyncHandler(async (req, res) => {
   const { id } = req.params;
-  const student = await Student.findById(id);
+  const student = await Student.findById(id).select('+resume.contentBase64');
   if (!student) {
     throw new AppError('Student not found.', 404);
   }
@@ -457,20 +499,20 @@ const downloadStudentResume = asyncHandler(async (req, res) => {
 
   const stored = student.resume && student.resume.storedFilename;
   const downloadName = (student.resume && student.resume.originalFilename) || `${student.rollNumber}_resume.pdf`;
-  streamResumeFile(res, stored, downloadName);
+  streamResumeFile(res, stored, downloadName, student.resume && student.resume.contentBase64);
 });
 
 /**
  * GET /api/students/me/resume
  */
 const downloadMyResume = asyncHandler(async (req, res) => {
-  const student = await Student.findOne({ user: req.user._id });
+  const student = await Student.findOne({ user: req.user._id }).select('+resume.contentBase64');
   if (!student) {
     throw new AppError('Student profile not found.', 404);
   }
   const stored = student.resume && student.resume.storedFilename;
   const downloadName = (student.resume && student.resume.originalFilename) || `${student.rollNumber}_resume.pdf`;
-  streamResumeFile(res, stored, downloadName);
+  streamResumeFile(res, stored, downloadName, student.resume && student.resume.contentBase64);
 });
 
 module.exports = {

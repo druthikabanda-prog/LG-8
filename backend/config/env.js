@@ -6,6 +6,9 @@ dotenv.config({ path: path.resolve(__dirname, '..', '.env') });
 
 const NODE_ENV = process.env.NODE_ENV || 'development';
 const IS_VERCEL = Boolean(process.env.VERCEL);
+// Academic demonstration mode removes manual verification blockages while keeping RBAC & real DB intact.
+// Set DEMO_MODE=false in production to enforce manual Placement Officer approvals.
+const DEMO_MODE = process.env.DEMO_MODE !== 'false';
 const PORT = Number.parseInt(process.env.PORT, 10) || 5000;
 
 const MONGODB_URL = String(process.env.MONGODB_URL || '').trim();
@@ -55,6 +58,7 @@ const FRONTEND_DIR = path.resolve(__dirname, '..', '..', 'frontend');
 module.exports = {
   NODE_ENV,
   IS_VERCEL,
+  DEMO_MODE,
   PORT,
   MONGODB_URL,
   MONGODB_DB_NAME,

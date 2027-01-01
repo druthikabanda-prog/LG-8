@@ -5,6 +5,7 @@ const { signAccessToken } = require('../middleware/auth');
 const { AppError, sendSuccess, asyncHandler } = require('../utils/apiResponse');
 const { ROLES } = require('../utils/constants');
 const { logActivity } = require('../services/activityLogger');
+const env = require('../config/env');
 
 /**
  * POST /api/auth/register
@@ -96,6 +97,7 @@ const register = asyncHandler(async (req, res) => {
     token,
     user: user.toJSON(),
     profile: student.toJSON(),
+    demoMode: env.DEMO_MODE,
   });
 });
 
@@ -144,6 +146,7 @@ const login = asyncHandler(async (req, res) => {
     token,
     user: user.toJSON(),
     profile: profile ? profile.toJSON() : null,
+    demoMode: env.DEMO_MODE,
   });
 });
 
@@ -241,6 +244,7 @@ const getMe = asyncHandler(async (req, res) => {
   return sendSuccess(res, 200, 'Authenticated user retrieved.', {
     user: req.user.toJSON(),
     profile: profile ? profile.toJSON() : null,
+    demoMode: env.DEMO_MODE,
   });
 });
 

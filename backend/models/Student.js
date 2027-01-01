@@ -8,6 +8,18 @@ const resumeSchema = new mongoose.Schema(
     mimeType: { type: String, default: null },
     sizeBytes: { type: Number, default: 0 },
     uploadedAt: { type: Date, default: null },
+    // Persistent fallback for serverless deployments where /tmp is ephemeral (max 2 MB PDF)
+    contentBase64: { type: String, default: null, select: false },
+  },
+  { _id: false }
+);
+
+const projectSchema = new mongoose.Schema(
+  {
+    title: { type: String, trim: true, default: '', maxlength: [120, 'Project title too long'] },
+    techStack: { type: String, trim: true, default: '', maxlength: [200, 'Tech stack too long'] },
+    description: { type: String, trim: true, default: '', maxlength: [600, 'Project description too long'] },
+    link: { type: String, trim: true, default: '', maxlength: [200, 'Project link too long'] },
   },
   { _id: false }
 );
@@ -86,6 +98,32 @@ const studentSchema = new mongoose.Schema(
         );
         return Array.from(unique);
       },
+    },
+    specialization: {
+      type: String,
+      trim: true,
+      default: '',
+      maxlength: [100, 'Specialization too long'],
+    },
+    softSkills: {
+      type: [String],
+      default: [],
+      set: (arr) =>
+        Array.isArray(arr)
+          ? Array.from(new Set(arr.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 20)))
+          : [],
+    },
+    certifications: {
+      type: [String],
+      default: [],
+      set: (arr) =>
+        Array.isArray(arr)
+          ? Array.from(new Set(arr.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 20)))
+          : [],
+    },
+    projects: {
+      type: [projectSchema],
+      default: [],
     },
     phone: {
       type: String,
@@ -235,16 +273,32 @@ const studentSchema = new mongoose.Schema(
 
 studentSchema.virtual('profileCompletion').get(function getProfileCompletion() {
   let score = 0;
-  const total = 8;
+  const total = 10;
   if (this.rollNumber) score += 1;
   if (this.branch) score += 1;
   if (typeof this.cgpa === 'number') score += 1;
   if (this.passingYear) score += 1;
   if (this.phone && this.phone.trim().length >= 7) score += 1;
+  if (this.collegeName && this.collegeName.trim().length >= 2) score += 1;
   if (Array.isArray(this.skills) && this.skills.length > 0) score += 1;
-  if (this.bio && this.bio.trim().length >= 10) score += 1;
+  if (this.class10School && this.class12School) score += 1;
+  if ((Array.isArray(this.projects) && this.projects.length > 0) || (Array.isArray(this.internships) && this.internships.length > 0)) score += 1;
   if (this.resume && this.resume.storedFilename) score += 1;
   return Math.round((score / total) * 100);
+});
+
+studentSchema.virtual('missingProfileFields').get(function getMissingProfileFields() {
+  const missing = [];
+  if (!this.phone || this.phone.trim().length < 7) missing.push('Phone number');
+  if (!this.collegeName || !this.collegeName.trim()) missing.push('College name');
+  if (!this.class10School || !this.class10Score) missing.push('Class X school & marks');
+  if (!this.class12School || !this.class12Score) missing.push('Class XII school & marks');
+  if (!Array.isArray(this.skills) || this.skills.length === 0) missing.push('Technical skills');
+  if ((!Array.isArray(this.projects) || this.projects.length === 0) && (!Array.isArray(this.internships) || this.internships.length === 0)) {
+    missing.push('Projects or internships');
+  }
+  if (!this.resume || !this.resume.storedFilename) missing.push('Resume PDF');
+  return missing;
 });
 
 studentSchema.index({ branch: 1, cgpa: -1, passingYear: 1 });

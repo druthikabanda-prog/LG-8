@@ -25,34 +25,47 @@ async function expireOverdueOffers(extraFilter = {}) {
   );
 }
 
-function streamOfferLetter(res, storedFilename, downloadName) {
-  if (!storedFilename) {
+function streamOfferLetter(res, storedFilename, downloadName, fallbackBase64 = null) {
+  if (!storedFilename && !fallbackBase64) {
     throw new AppError('No offer letter PDF has been uploaded for this offer.', 404);
   }
-  const safeBasename = path.basename(storedFilename);
-  const fullPath = path.resolve(env.OFFER_UPLOAD_DIR, safeBasename);
-
-  if (!fullPath.startsWith(path.resolve(env.OFFER_UPLOAD_DIR) + path.sep)) {
-    throw new AppError('Invalid file path.', 400);
-  }
-  if (!fs.existsSync(fullPath)) {
-    throw new AppError('Offer letter PDF not found on server storage.', 404);
-  }
-
   const safeDownloadName = sanitizeOriginalFilename(downloadName || 'offer_letter.pdf');
-  res.setHeader('Content-Type', 'application/pdf');
-  res.setHeader('Content-Disposition', `attachment; filename="${safeDownloadName}"`);
-  res.setHeader('X-Content-Type-Options', 'nosniff');
 
-  const stream = fs.createReadStream(fullPath);
-  stream.on('error', () => {
-    if (!res.headersSent) {
-      res.status(500).json({ success: false, message: 'Error reading offer letter file.' });
-    } else {
-      res.destroy();
+  if (storedFilename) {
+    const safeBasename = path.basename(storedFilename);
+    const fullPath = path.resolve(env.OFFER_UPLOAD_DIR, safeBasename);
+
+    if (!fullPath.startsWith(path.resolve(env.OFFER_UPLOAD_DIR) + path.sep)) {
+      throw new AppError('Invalid file path.', 400);
     }
-  });
-  stream.pipe(res);
+    if (fs.existsSync(fullPath)) {
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="${safeDownloadName}"`);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+
+      const stream = fs.createReadStream(fullPath);
+      stream.on('error', () => {
+        if (!res.headersSent) {
+          res.status(500).json({ success: false, message: 'Error reading offer letter file.' });
+        } else {
+          res.destroy();
+        }
+      });
+      stream.pipe(res);
+      return;
+    }
+  }
+
+  if (fallbackBase64) {
+    const buf = Buffer.from(fallbackBase64, 'base64');
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${safeDownloadName}"`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.send(buf);
+    return;
+  }
+
+  throw new AppError('Offer letter PDF not found on server storage.', 404);
 }
 
 /**
@@ -103,7 +116,7 @@ const createOffer = asyncHandler(async (req, res) => {
       throw new AppError('Access denied. You can only issue offers for your own applicants.', 403);
     }
 
-    if (req.user.role === ROLES.COMPANY && (!application.company?.isApproved || application.company?.approvalStatus !== 'approved')) {
+    if (!env.DEMO_MODE && req.user.role === ROLES.COMPANY && (!application.company?.isApproved || application.company?.approvalStatus !== 'approved')) {
       await cleanupUpload();
       throw new AppError('Only verified companies are allowed to issue placement offers.', 403);
     }
@@ -144,12 +157,14 @@ const createOffer = asyncHandler(async (req, res) => {
         await cleanupUpload();
         throw new AppError('Offer letter must be a valid PDF file under or equal to 2 MB.', 400);
       }
+      const pdfBuffer = await fs.promises.readFile(req.file.path);
       offerLetter = {
         storedFilename: req.file.filename,
         originalFilename: sanitizeOriginalFilename(req.file.originalname),
         mimeType: 'application/pdf',
         sizeBytes: req.file.size,
         uploadedAt: new Date(),
+        contentBase64: pdfBuffer.toString('base64'),
       };
     }
 
@@ -339,6 +354,7 @@ const getOfferById = asyncHandler(async (req, res) => {
  */
 const downloadOfferLetter = asyncHandler(async (req, res) => {
   const offer = await Offer.findById(req.params.id)
+    .select('+offerLetter.contentBase64')
     .populate('student', 'user rollNumber')
     .populate('company', 'user companyName');
 
@@ -358,7 +374,7 @@ const downloadOfferLetter = asyncHandler(async (req, res) => {
   const original =
     (offer.offerLetter && offer.offerLetter.originalFilename) ||
     `${offer.student?.rollNumber || 'student'}_offer_letter.pdf`;
-  streamOfferLetter(res, stored, original);
+  streamOfferLetter(res, stored, original, offer.offerLetter && offer.offerLetter.contentBase64);
 });
 
 /**

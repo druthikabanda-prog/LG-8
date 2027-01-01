@@ -8,6 +8,8 @@ const offerLetterSchema = new mongoose.Schema(
     mimeType: { type: String, default: null },
     sizeBytes: { type: Number, default: 0 },
     uploadedAt: { type: Date, default: null },
+    // Persistent fallback for serverless deployments where /tmp is ephemeral (max 2 MB PDF)
+    contentBase64: { type: String, default: null, select: false },
   },
   { _id: false }
 );

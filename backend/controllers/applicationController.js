@@ -12,6 +12,7 @@ const { checkStudentEligibility } = require('../services/eligibilityService');
 const { logActivity } = require('../services/activityLogger');
 const { createNotification } = require('../services/notificationService');
 const { streamResumeFile } = require('./studentController');
+const env = require('../config/env');
 
 /**
  * POST /api/jobs/:id/apply
@@ -283,7 +284,7 @@ const updateApplicationStatus = asyncHandler(async (req, res) => {
     throw new AppError('Access denied. You can only update applications for your own job postings.', 403);
   }
 
-  if (isCompanyOwner && (!application.company?.isApproved || application.company?.approvalStatus !== 'approved')) {
+  if (!env.DEMO_MODE && isCompanyOwner && (!application.company?.isApproved || application.company?.approvalStatus !== 'approved')) {
     throw new AppError('Your company account must remain approved to update application statuses.', 403);
   }
 
@@ -371,7 +372,7 @@ const scheduleOrUpdateInterview = asyncHandler(async (req, res) => {
   if (!isPrivileged && !isCompanyOwner) {
     throw new AppError('Access denied. You can only manage interviews for your own openings.', 403);
   }
-  if (isCompanyOwner && (!application.company?.isApproved || application.company?.approvalStatus !== 'approved')) {
+  if (!env.DEMO_MODE && isCompanyOwner && (!application.company?.isApproved || application.company?.approvalStatus !== 'approved')) {
     throw new AppError('Only verified companies can schedule or update interviews.', 403);
   }
 
@@ -458,7 +459,7 @@ const scheduleOrUpdateInterview = asyncHandler(async (req, res) => {
  */
 const downloadApplicationResume = asyncHandler(async (req, res) => {
   const application = await Application.findById(req.params.id)
-    .populate('student')
+    .populate({ path: 'student', select: '+resume.contentBase64' })
     .populate('company', 'user');
 
   if (!application) {
@@ -481,7 +482,7 @@ const downloadApplicationResume = asyncHandler(async (req, res) => {
     (application.student && application.student.resume && application.student.resume.originalFilename) ||
     `${application.student?.rollNumber || 'student'}_resume.pdf`;
 
-  streamResumeFile(res, stored, original);
+  streamResumeFile(res, stored, original, application.student && application.student.resume && application.student.resume.contentBase64);
 });
 
 /**

@@ -126,7 +126,7 @@ const updateMyCompany = asyncHandler(async (req, res) => {
     throw new AppError('Company profile not found.', 404);
   }
 
-  const { companyName, industry, website, location, description, hrName, hrPhone } = req.body;
+  const { companyName, industry, website, location, description, hrName, hrPhone, contactEmail, logoUrl } = req.body;
   if (companyName !== undefined) {
     const trimmedCompanyName = String(companyName).trim();
     if (trimmedCompanyName.toLowerCase() !== company.companyName.toLowerCase()) {
@@ -146,6 +146,17 @@ const updateMyCompany = asyncHandler(async (req, res) => {
   if (description !== undefined) company.description = String(description).trim();
   if (hrName !== undefined) company.hrName = String(hrName).trim();
   if (hrPhone !== undefined) company.hrPhone = String(hrPhone).trim();
+  if (contactEmail !== undefined) company.contactEmail = String(contactEmail).trim().toLowerCase();
+  if (logoUrl !== undefined) {
+    const cleanLogo = String(logoUrl || '').trim();
+    if (!cleanLogo) {
+      company.logoUrl = '';
+    } else if (/^data:image\/(png|jpeg|jpg|webp|svg\+xml);base64,/i.test(cleanLogo) || /^https?:\/\//i.test(cleanLogo)) {
+      company.logoUrl = cleanLogo;
+    } else {
+      throw new AppError('Logo must be an image upload (PNG/JPG/WebP/SVG) or valid http(s) URL.', 400);
+    }
+  }
 
   await company.save();
 

@@ -8,20 +8,19 @@ const { ROLES } = require('../utils/constants');
 
 const router = express.Router();
 
-const GMAIL_RX = /^[a-z0-9._%+-]+@gmail\.com$/;
 const NAME_RX = /^[A-Za-z]+(?: [A-Za-z]+)*$/;
 const PHONE_RX = /^(?:\+91)?[6-9]\d{9}$/;
 const COMPANY_NAME_RX = /^[A-Za-z0-9&.,'()\- /]+$/;
 
-// Public company registration
+// Public company registration (accepts valid business email or Gmail)
 router.post(
   '/register',
   authLimiter,
   [
     body('email')
       .customSanitizer((v) => String(v ?? '').trim().toLowerCase())
-      .matches(GMAIL_RX)
-      .withMessage('Please enter a valid Gmail address ending with @gmail.com.'),
+      .isEmail()
+      .withMessage('Please enter a valid business email or Gmail address.'),
     body('password')
       .isString()
       .isLength({ min: 8, max: 100 })
@@ -83,6 +82,8 @@ router.put(
       .withMessage('Invalid website URL (http:// or https://).'),
     body('hrName').optional().trim().isLength({ max: 100 }),
     body('hrPhone').optional().trim().isLength({ max: 20 }),
+    body('contactEmail').optional({ checkFalsy: true }).trim().isEmail().withMessage('Invalid contact email.'),
+    body('logoUrl').optional({ checkFalsy: true }).isString().isLength({ max: 300000 }),
     body('description').optional().trim().isLength({ max: 1200 }),
   ],
   handleValidation,

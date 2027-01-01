@@ -11,10 +11,16 @@
 
   const BRANCHES = ['CSE', 'IT', 'ECE', 'EEE', 'MECH', 'CIVIL', 'AIML', 'DS', 'CHEM', 'OTHER'];
 
-  function companyStatusLabel(status) {
-    if (status === 'approved') return 'Verified';
-    if (status === 'rejected') return 'Rejected';
-    return 'Pending';
+  const demoMode = session.demoMode !== false;
+
+  function companyStatusBadge(c) {
+    if (!demoMode) {
+      const label = c.approvalStatus === 'approved' ? 'Verified' : c.approvalStatus === 'rejected' ? 'Rejected' : 'Pending';
+      return window.UI.statusBadge(c.approvalStatus, label);
+    }
+    return c.profileComplete
+      ? window.UI.statusBadge('active', 'Active · Profile Complete')
+      : window.UI.statusBadge('pending', 'Active · Profile Incomplete');
   }
 
   let companyProfile = null;
@@ -22,7 +28,7 @@
     const res = await window.API.request('/companies/me');
     companyProfile = res.data;
     if (approvalPill) {
-      approvalPill.innerHTML = window.UI.statusBadge(companyProfile.approvalStatus, companyStatusLabel(companyProfile.approvalStatus));
+      approvalPill.innerHTML = companyStatusBadge(companyProfile);
     }
     return companyProfile;
   }
@@ -62,9 +68,11 @@
       const c = await refreshCompany();
       const s = c.stats || {};
       content.innerHTML = `
-        ${!c.isApproved
+        ${!demoMode && !c.isApproved
           ? `<div class="alert alert-warning"><strong>Approval ${window.UI.esc(c.approvalStatus)}:</strong> Your company account must be approved by a Placement Officer before posting job openings. ${window.UI.esc(c.approvalNotes || '')}</div>`
-          : `<div class="alert alert-success"><strong>Approved Recruiter:</strong> ${window.UI.esc(c.companyName)} is verified to publish job openings and review applicants.</div>`}
+          : !c.profileComplete
+            ? `<div class="alert alert-info"><strong>Profile Incomplete:</strong> Add your company description, contact details, and logo in Company Profile so students can recognize your brand.</div>`
+            : `<div class="alert alert-success"><strong>Active Recruiter:</strong> ${window.UI.esc(c.companyName)} is ready to publish openings, schedule interviews, and issue placement offers.</div>`}
         <div class="kpi-grid">
           <div class="kpi-card">
             <div class="kpi-label">Jobs Posted</div>
@@ -83,14 +91,14 @@
           </div>
           <div class="kpi-card">
             <div class="kpi-label">Account Status</div>
-            <div style="margin-top:0.35rem;">${window.UI.statusBadge(c.approvalStatus)}</div>
+            <div style="margin-top:0.35rem;">${companyStatusBadge(c)}</div>
             <div class="kpi-sub">${window.UI.esc(c.location)}</div>
           </div>
         </div>
         <section class="panel">
           <div class="panel-header"><h2>Quick Actions</h2></div>
           <div class="panel-body" style="display:flex;gap:0.75rem;flex-wrap:wrap;">
-            <button type="button" class="btn btn-primary btn-sm" id="qa-post">Post New Opening</button>
+            <button type="button" class="btn btn-primary btn-sm" id="qa-post">Post a Job</button>
             <button type="button" class="btn btn-outline btn-sm" id="qa-apps">Review Applicants</button>
             <button type="button" class="btn btn-outline btn-sm" id="qa-prof">Update Company Profile</button>
           </div>
@@ -126,15 +134,21 @@
           <option value="internship-ppo" ${job?.jobType === 'internship-ppo' ? 'selected' : ''}>Internship + PPO</option>
         </select></div>
         <div class="form-group"><label>Application Deadline *</label><input name="deadline" type="date" class="form-control" required value="${deadlineVal}" /></div>
-        <div class="form-group"><label>Skills Required (comma separated)</label><input name="skillsRequired" class="form-control" value="${window.UI.esc((job?.skillsRequired || []).join(', '))}" placeholder="Node.js, SQL, Git" /></div>
+        <div class="form-group"><label>Required Technical Skills (comma separated)</label><input name="skillsRequired" class="form-control" value="${window.UI.esc((job?.skillsRequired || []).join(', '))}" placeholder="Node.js, SQL, Git" /></div>
+        <div class="form-group"><label>Required Soft Skills &amp; Qualities</label><input name="softSkillsRequired" class="form-control" value="${window.UI.esc((job?.softSkillsRequired || []).join(', '))}" placeholder="Communication, Teamwork, Problem Solving" /></div>
+        <div class="form-group"><label>Required Qualifications</label><input name="requiredQualifications" class="form-control" value="${window.UI.esc(job?.requiredQualifications || '')}" placeholder="e.g., B.Tech / B.E. with strong DSA fundamentals" /></div>
+        <div class="form-group full"><label>Selection Rounds</label><input name="selectionRounds" class="form-control" value="${window.UI.esc(job?.selectionRounds || '')}" placeholder="e.g., Online Assessment → Technical Interview → HR Round" /></div>
         <div class="form-group full"><label>Job Description *</label><textarea name="description" class="form-control" required placeholder="Responsibilities, technical stack, and selection stages...">${window.UI.esc(job?.description || '')}</textarea></div>
         <div class="form-group"><label>Minimum CGPA (0&ndash;10)</label><input name="minCgpa" type="number" step="0.1" min="0" max="10" class="form-control" value="${job?.eligibility?.minCgpa ?? 7.0}" /></div>
         <div class="form-group"><label>Max Active Backlogs</label><input name="maxActiveBacklogs" type="number" min="0" max="20" class="form-control" value="${job?.eligibility?.maxActiveBacklogs ?? 0}" /></div>
         <div class="form-group"><label>Eligible Passing Years (comma separated)</label><input name="passingYears" class="form-control" value="${window.UI.esc((job?.eligibility?.passingYears || [2027]).join(', '))}" /></div>
-        <div class="form-group" style="justify-content:center;">
-          <label class="check-pill" style="margin-top:1.15rem;width:fit-content;">
-            <input type="checkbox" name="requireVerifiedProfile" ${job?.eligibility?.requireVerifiedProfile !== false ? 'checked' : ''} /> Require Verified Profile
+        <div class="form-group" style="justify-content:center;gap:0.4rem;">
+          <label class="check-pill" style="width:fit-content;">
+            <input type="checkbox" name="requireSkillsMatch" ${job?.eligibility?.requireSkillsMatch ? 'checked' : ''} /> Make Technical Skills Mandatory
           </label>
+          ${!demoMode ? `<label class="check-pill" style="width:fit-content;">
+            <input type="checkbox" name="requireVerifiedProfile" ${job?.eligibility?.requireVerifiedProfile !== false ? 'checked' : ''} /> Require Verified Profile
+          </label>` : ''}
         </div>
         <div class="form-group full">
           <label>Eligible Branches *</label>
@@ -167,30 +181,34 @@
       deadline: fd.get('deadline'),
       description: fd.get('description').trim(),
       skillsRequired: String(fd.get('skillsRequired') || '').split(',').map((s) => s.trim()).filter(Boolean),
+      softSkillsRequired: String(fd.get('softSkillsRequired') || '').split(',').map((s) => s.trim()).filter(Boolean),
+      requiredQualifications: String(fd.get('requiredQualifications') || '').trim(),
+      selectionRounds: String(fd.get('selectionRounds') || '').trim(),
       eligibility: {
         minCgpa: Number(fd.get('minCgpa')) || 0,
         maxActiveBacklogs: Number(fd.get('maxActiveBacklogs')) || 0,
         eligibleBranches: selectedBranches,
         passingYears,
-        requireVerifiedProfile: Boolean(form.querySelector('input[name="requireVerifiedProfile"]').checked),
+        requireVerifiedProfile: Boolean(form.querySelector('input[name="requireVerifiedProfile"]')?.checked),
+        requireSkillsMatch: Boolean(form.querySelector('input[name="requireSkillsMatch"]')?.checked),
       },
     };
   }
 
   async function renderPostJob() {
     await refreshCompany().catch(() => {});
-    if (!companyProfile || !companyProfile.isApproved) {
+    if (!demoMode && (!companyProfile || !companyProfile.isApproved)) {
       content.innerHTML = `<div class="alert alert-warning"><strong>Action Locked:</strong> Your company registration status is <strong>${window.UI.esc(companyProfile?.approvalStatus || 'pending')}</strong>. Job creation becomes available after Placement Officer approval.</div>`;
       return;
     }
 
     content.innerHTML = `
       <section class="panel">
-        <div class="panel-header"><h2>Create Job Opening</h2><span class="badge badge-pending">Requires Officer Approval</span></div>
+        <div class="panel-header"><h2>Post a Job Opening</h2><span class="badge ${demoMode ? 'badge-positive' : 'badge-pending'}">${demoMode ? 'Publishes Immediately' : 'Requires Officer Approval'}</span></div>
         <div class="panel-body">
           <form id="post-job-form">
             ${buildJobFormHtml(null)}
-            <button type="submit" class="btn btn-primary" style="margin-top:0.5rem;">Submit Opening for Review</button>
+            <button type="submit" class="btn btn-primary" style="margin-top:0.5rem;">${demoMode ? 'Publish Job Opening' : 'Submit Opening for Review'}</button>
           </form>
         </div>
       </section>
@@ -200,8 +218,8 @@
       e.preventDefault();
       try {
         const payload = extractJobPayload(e.target);
-        await window.API.request('/jobs', { method: 'POST', body: payload });
-        window.UI.toast('Job opening submitted for officer approval.', 'success');
+        const resp = await window.API.request('/jobs', { method: 'POST', body: payload });
+        window.UI.toast(resp.message || 'Job opening published.', 'success');
         setSection('jobs');
       } catch (err) {
         window.UI.toast(err.message, 'error');
@@ -213,12 +231,12 @@
     window.UI.openModal({
       title: `Edit Opening — ${job.title}`,
       bodyHtml: `
-        <div class="alert alert-info" style="font-size:0.82rem;">Editing an approved or rejected job resets its status to <strong>pending</strong> for Placement Officer re-approval.</div>
+        ${!demoMode ? `<div class="alert alert-info" style="font-size:0.82rem;">Editing an approved or rejected job resets its status to <strong>pending</strong> for Placement Officer re-approval.</div>` : `<div class="alert alert-info" style="font-size:0.82rem;">Changes to salary package, eligibility, or job details update immediately in the student portal.</div>`}
         <form id="edit-job-form">
           ${buildJobFormHtml(job)}
           <div style="display:flex;justify-content:flex-end;gap:0.6rem;margin-top:0.75rem;">
             <button type="button" class="btn btn-outline btn-sm" id="edit-job-cancel">Cancel</button>
-            <button type="submit" class="btn btn-primary btn-sm">Save &amp; Resubmit</button>
+            <button type="submit" class="btn btn-primary btn-sm">Save Changes</button>
           </div>
         </form>
       `,
@@ -230,7 +248,7 @@
             const payload = extractJobPayload(e.target);
             await window.API.request(`/jobs/${job._id}`, { method: 'PUT', body: payload });
             window.UI.closeModal();
-            window.UI.toast('Job updated and queued for review.', 'success');
+            window.UI.toast('Job updated successfully.', 'success');
             onSaved();
           } catch (err) {
             window.UI.toast(err.message, 'error');
@@ -245,7 +263,7 @@
       <section class="panel">
         <div class="panel-header">
           <h2>My Job Postings</h2>
-          <button type="button" class="btn btn-primary btn-sm" id="co-new-job">Post Opening</button>
+          <button type="button" class="btn btn-primary btn-sm" id="co-new-job">Post a Job</button>
         </div>
         <div class="panel-body">
           <div class="filter-bar">
@@ -297,6 +315,7 @@
               <td>
                 <div class="table-actions">
                   <button type="button" class="btn btn-sm btn-outline" data-edit-job="${j._id}">Edit</button>
+                  ${demoMode && j.status !== 'approved' ? `<button type="button" class="btn btn-sm btn-success" data-publish-job="${j._id}">Publish</button>` : ''}
                   ${j.status !== 'closed' ? `<button type="button" class="btn btn-sm btn-outline" data-close-job="${j._id}">Close</button>` : ''}
                   <button type="button" class="btn btn-sm btn-danger" data-del-job="${j._id}" data-title="${window.UI.esc(j.title)}">Delete</button>
                 </div>
@@ -312,6 +331,17 @@
           if (found) openEditJobModal(found, () => renderJobs(page, status));
         });
       });
+      wrap.querySelectorAll('button[data-publish-job]').forEach((b) =>
+        b.addEventListener('click', async () => {
+          try {
+            await window.API.request(`/jobs/${b.dataset.publishJob}`, { method: 'PUT', body: { status: 'approved' } });
+            window.UI.toast('Job published and visible in student portal.', 'success');
+            renderJobs(page, status);
+          } catch (err) {
+            window.UI.toast(err.message, 'error');
+          }
+        })
+      );
       wrap.querySelectorAll('button[data-close-job]').forEach((b) =>
         b.addEventListener('click', () => {
           window.UI.confirmModal({
@@ -367,7 +397,9 @@
           <div class="kpi-card" style="padding:0.9rem;"><div class="kpi-label">Verified</div><div style="margin-top:0.25rem;">${window.UI.statusBadge(s.isVerified ? 'verified' : 'unverified')}</div></div>
         </div>
         ${s.bio ? `<p style="font-size:0.88rem;color:var(--text-secondary);margin-top:0;">${window.UI.esc(s.bio)}</p>` : ''}
-        ${(s.skills || []).length ? `<div class="chip-list" style="margin-bottom:1rem;">${s.skills.map((sk) => `<span class="chip">${window.UI.esc(sk)}</span>`).join('')}</div>` : ''}
+        ${(s.skills || []).length ? `<div class="chip-list" style="margin-bottom:0.65rem;">${s.skills.map((sk) => `<span class="chip">${window.UI.esc(sk)}</span>`).join('')}</div>` : ''}
+        ${(s.softSkills || []).length ? `<p style="font-size:0.82rem;margin:0 0 0.75rem;"><strong>Soft Skills:</strong> ${window.UI.esc(s.softSkills.join(', '))}</p>` : ''}
+        ${(s.projects || []).length ? `<div style="margin-bottom:0.85rem;"><div class="kpi-label" style="margin-bottom:0.3rem;">Projects</div>${s.projects.map((p) => `<div class="cell-sub" style="margin-bottom:0.25rem;"><strong>${window.UI.esc(p.title || 'Project')}</strong> ${p.techStack ? `(${window.UI.esc(p.techStack)})` : ''} ${p.description ? `— ${window.UI.esc(p.description)}` : ''}</div>`).join('')}</div>` : ''}
         ${app.coverNote ? `<div class="alert alert-info" style="font-size:0.84rem;"><strong>Cover Note:</strong> ${window.UI.esc(app.coverNote)}</div>` : ''}
         ${s.linkedinUrl || s.githubUrl ? `<div style="display:flex;gap:1rem;font-size:0.82rem;margin-bottom:1rem;">
           ${s.linkedinUrl ? `<a class="btn-link" href="${window.UI.esc(s.linkedinUrl)}" target="_blank" rel="noopener noreferrer">LinkedIn</a>` : ''}
@@ -418,6 +450,7 @@
             <div class="form-group"><label>Date &amp; Time</label><input name="scheduledAt" type="datetime-local" class="form-control" value="${window.UI.esc(dtVal)}" /></div>
             <div class="form-group"><label>Interviewer Name</label><input name="interviewer" class="form-control" value="${window.UI.esc(iv.interviewer || '')}" placeholder="e.g., Senior Engineering Lead" /></div>
             <div class="form-group full"><label>Meeting Link / Campus Room</label><input name="locationOrLink" class="form-control" value="${window.UI.esc(iv.locationOrLink || '')}" placeholder="https://meet.google.com/... or Seminar Hall B" /></div>
+            <div class="form-group full"><label>Interview Instructions</label><textarea name="notes" class="form-control" rows="2" placeholder="Join 10 minutes early, keep ID &amp; resume ready...">${window.UI.esc(iv.notes || '')}</textarea></div>
             <div class="form-group"><label>Interview Result</label>
               <select name="result" class="form-control">
                 ${['pending', 'passed', 'failed', 'rescheduled', 'no-show'].map((r) => `<option value="${r}" ${(iv.result || 'pending') === r ? 'selected' : ''}>${r}</option>`).join('')}
@@ -441,6 +474,7 @@
             mode: fd.get('mode'),
             interviewer: fd.get('interviewer').trim(),
             locationOrLink: fd.get('locationOrLink').trim(),
+            notes: fd.get('notes').trim(),
             result: fd.get('result'),
             feedback: fd.get('feedback').trim(),
           };
@@ -740,23 +774,42 @@
       const c = await refreshCompany();
       content.innerHTML = `
         <section class="panel">
-          <div class="panel-header"><h2>Company Profile</h2>${window.UI.statusBadge(c.approvalStatus, companyStatusLabel(c.approvalStatus))}</div>
+          <div class="panel-header"><h2>Company Profile</h2>${companyStatusBadge(c)}</div>
           <div class="panel-body">
             <form id="co-profile-form">
               <div class="form-grid">
                 <div class="form-group"><label>Company Name *</label><input name="companyName" class="form-control" required value="${window.UI.esc(c.companyName)}" /></div>
                 <div class="form-group"><label>Industry *</label><input name="industry" class="form-control" required value="${window.UI.esc(c.industry)}" /></div>
-                <div class="form-group"><label>Location *</label><input name="location" class="form-control" required value="${window.UI.esc(c.location)}" /></div>
+                <div class="form-group"><label>Office Location *</label><input name="location" class="form-control" required value="${window.UI.esc(c.location)}" /></div>
                 <div class="form-group"><label>Website URL (https://...)</label><input name="website" type="url" class="form-control" value="${window.UI.esc(c.website || '')}" /></div>
-                <div class="form-group"><label>HR Contact Name</label><input name="hrName" class="form-control" value="${window.UI.esc(c.hrName || '')}" /></div>
-                <div class="form-group"><label>HR Phone</label><input name="hrPhone" class="form-control" value="${window.UI.esc(c.hrPhone || '')}" /></div>
-                <div class="form-group full"><label>Company Overview</label><textarea name="description" class="form-control">${window.UI.esc(c.description || '')}</textarea></div>
+                <div class="form-group"><label>HR Representative Name</label><input name="hrName" class="form-control" value="${window.UI.esc(c.hrName || '')}" /></div>
+                <div class="form-group"><label>Contact Number</label><input name="hrPhone" class="form-control" value="${window.UI.esc(c.hrPhone || '')}" /></div>
+                <div class="form-group"><label>Contact Email</label><input name="contactEmail" type="email" class="form-control" value="${window.UI.esc(c.contactEmail || c.user?.email || '')}" placeholder="hr@company.com" /></div>
+                <div class="form-group">
+                  <label>Company Logo (PNG/JPG/WebP/SVG, Max 200 KB)</label>
+                  <input id="co-logo-file" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" class="form-control" />
+                  <input name="logoUrl" id="co-logo-url" type="hidden" value="${window.UI.esc(c.logoUrl || '')}" />
+                  ${c.logoUrl ? `<img src="${window.UI.esc(c.logoUrl)}" alt="Company logo preview" style="margin-top:0.5rem;max-height:48px;object-fit:contain;border:1px solid var(--border-subtle);padding:0.2rem;background:#fff;" />` : ''}
+                </div>
+                <div class="form-group full"><label>Company Description</label><textarea name="description" class="form-control" placeholder="About your company, engineering culture, and products...">${window.UI.esc(c.description || '')}</textarea></div>
               </div>
               <button type="submit" class="btn btn-primary">Save Company Profile</button>
             </form>
           </div>
         </section>
       `;
+      document.getElementById('co-logo-file').addEventListener('change', (ev) => {
+        const file = ev.target.files[0];
+        if (!file) return;
+        if (file.size > 200 * 1024) {
+          window.UI.toast('Logo image must be under 200 KB.', 'error');
+          ev.target.value = '';
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => { document.getElementById('co-logo-url').value = String(reader.result || ''); };
+        reader.readAsDataURL(file);
+      });
       document.getElementById('co-profile-form').addEventListener('submit', async (e) => {
         e.preventDefault();
         const fd = new FormData(e.target);

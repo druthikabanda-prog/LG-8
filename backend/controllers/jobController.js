@@ -8,6 +8,7 @@ const { ROLES, BRANCHES, JOB_STATUSES, WORK_MODES, JOB_TYPES } = require('../uti
 const { buildPagination, buildSort, paginationMeta, escapeRegex } = require('../utils/pagination');
 const { checkStudentEligibility } = require('../services/eligibilityService');
 const { logActivity } = require('../services/activityLogger');
+const env = require('../config/env');
 
 /**
  * GET /api/jobs
@@ -96,7 +97,7 @@ const listJobs = asyncHandler(async (req, res) => {
   if (eligibleOnly) {
     student = await Student.findOne({ user: req.user._id });
     const allJobs = await Job.find(filter)
-      .populate('company', 'companyName industry location website approvalStatus')
+      .populate('company', 'companyName industry location website logoUrl approvalStatus')
       .populate('approvedBy', 'name email')
       .sort(sort);
     const eligibleDocs = student
@@ -107,7 +108,7 @@ const listJobs = asyncHandler(async (req, res) => {
   } else {
     [jobs, total] = await Promise.all([
       Job.find(filter)
-        .populate('company', 'companyName industry location website approvalStatus')
+        .populate('company', 'companyName industry location website logoUrl approvalStatus')
         .populate('approvedBy', 'name email')
         .sort(sort)
         .skip(skip)
@@ -162,7 +163,7 @@ const listJobs = asyncHandler(async (req, res) => {
  */
 const getJobById = asyncHandler(async (req, res) => {
   const job = await Job.findById(req.params.id)
-    .populate('company', 'companyName industry location website description approvalStatus user')
+    .populate('company', 'companyName industry location website description logoUrl contactEmail approvalStatus user')
     .populate('approvedBy', 'name email');
 
   if (!job) {
@@ -236,7 +237,7 @@ const createJob = asyncHandler(async (req, res) => {
     if (!company) {
       throw new AppError('Company profile not found.', 404);
     }
-    if (!company.isApproved || company.approvalStatus !== 'approved') {
+    if (!env.DEMO_MODE && (!company.isApproved || company.approvalStatus !== 'approved')) {
       throw new AppError(
         'Your company must be approved by a Placement Officer before posting job openings.',
         403
@@ -260,6 +261,9 @@ const createJob = asyncHandler(async (req, res) => {
     packageLpa,
     openings = 1,
     skillsRequired = [],
+    softSkillsRequired = [],
+    requiredQualifications = '',
+    selectionRounds = '',
     deadline,
     eligibility = {},
   } = req.body;
@@ -286,7 +290,17 @@ const createJob = asyncHandler(async (req, res) => {
       ? skillsRequired.split(',').map((s) => s.trim()).filter(Boolean)
       : [];
 
-  // Jobs created by companies always require Placement Officer approval
+  const parsedSoftSkills = Array.isArray(softSkillsRequired)
+    ? softSkillsRequired
+    : typeof softSkillsRequired === 'string'
+      ? softSkillsRequired.split(',').map((s) => s.trim()).filter(Boolean)
+      : [];
+
+  // In academic DEMO_MODE, published jobs appear immediately in the student portal.
+  // In production (DEMO_MODE=false), jobs require Placement Officer approval.
+  const publishNow = env.DEMO_MODE && req.body.publish !== false;
+  const initialStatus = publishNow ? 'approved' : 'pending';
+
   const job = await Job.create({
     company: company._id,
     createdBy: req.user._id,
@@ -298,29 +312,41 @@ const createJob = asyncHandler(async (req, res) => {
     packageLpa: Number(packageLpa),
     openings: Number(openings) || 1,
     skillsRequired: parsedSkills,
+    softSkillsRequired: parsedSoftSkills,
+    requiredQualifications: String(requiredQualifications || '').trim(),
+    selectionRounds: String(selectionRounds || '').trim(),
     deadline: deadlineDate,
     eligibility: {
       minCgpa: Number(eligibility.minCgpa ?? 0),
       maxActiveBacklogs: Number(eligibility.maxActiveBacklogs ?? 0),
       eligibleBranches: Array.from(new Set(parsedBranches)),
       passingYears: Array.from(new Set(parsedYears)),
-      requireVerifiedProfile: eligibility.requireVerifiedProfile !== false,
+      requireVerifiedProfile: env.DEMO_MODE ? false : eligibility.requireVerifiedProfile !== false,
+      requireSkillsMatch: Boolean(eligibility.requireSkillsMatch),
     },
-    status: 'pending',
-    isApproved: false,
+    status: initialStatus,
+    isApproved: publishNow,
+    approvedAt: publishNow ? new Date() : null,
   });
 
-  const populated = await Job.findById(job._id).populate('company', 'companyName industry location');
+  const populated = await Job.findById(job._id).populate('company', 'companyName industry location logoUrl');
 
   await logActivity({
     actor: req.user,
     actionType: 'JOB_CREATED',
     entityType: 'Job',
     entityId: job._id,
-    description: `Job posted (pending approval): "${job.title}" by ${company.companyName} (${job.packageLpa} LPA)`,
+    description: `Job posted (${initialStatus}): "${job.title}" by ${company.companyName} (${job.packageLpa} LPA)`,
   });
 
-  return sendSuccess(res, 201, 'Job posting created and submitted for Placement Officer approval.', populated.toJSON());
+  return sendSuccess(
+    res,
+    201,
+    publishNow
+      ? 'Job opening published and visible in the student portal.'
+      : 'Job posting created and submitted for Placement Officer approval.',
+    populated.toJSON()
+  );
 });
 
 /**
@@ -348,6 +374,9 @@ const updateJob = asyncHandler(async (req, res) => {
     packageLpa,
     openings,
     skillsRequired,
+    softSkillsRequired,
+    requiredQualifications,
+    selectionRounds,
     deadline,
     eligibility,
     status,
@@ -364,6 +393,17 @@ const updateJob = asyncHandler(async (req, res) => {
     job.skillsRequired = Array.isArray(skillsRequired)
       ? skillsRequired
       : String(skillsRequired).split(',').map((s) => s.trim()).filter(Boolean);
+  }
+  if (softSkillsRequired !== undefined) {
+    job.softSkillsRequired = Array.isArray(softSkillsRequired)
+      ? softSkillsRequired
+      : String(softSkillsRequired).split(',').map((s) => s.trim()).filter(Boolean);
+  }
+  if (requiredQualifications !== undefined) {
+    job.requiredQualifications = String(requiredQualifications || '').trim();
+  }
+  if (selectionRounds !== undefined) {
+    job.selectionRounds = String(selectionRounds || '').trim();
   }
   if (deadline !== undefined) {
     const d = new Date(deadline);
@@ -395,12 +435,19 @@ const updateJob = asyncHandler(async (req, res) => {
     if (typeof eligibility.requireVerifiedProfile === 'boolean') {
       job.eligibility.requireVerifiedProfile = eligibility.requireVerifiedProfile;
     }
+    if (typeof eligibility.requireSkillsMatch === 'boolean') {
+      job.eligibility.requireSkillsMatch = eligibility.requireSkillsMatch;
+    }
   }
 
-  // Companies may close their own jobs, but cannot self-approve or bypass re-approval on edits
+  // Companies may close or (in DEMO_MODE) publish their own jobs directly
   const previousStatus = job.status;
   if (status === 'closed') {
     job.status = 'closed';
+  } else if (status === 'approved' && env.DEMO_MODE) {
+    job.status = 'approved';
+    job.isApproved = true;
+    job.approvedAt = job.approvedAt || new Date();
   }
 
   const editedContent =
@@ -411,7 +458,7 @@ const updateJob = asyncHandler(async (req, res) => {
     eligibility !== undefined ||
     deadline !== undefined;
 
-  if (isOwner && status !== 'closed' && editedContent && (previousStatus === 'approved' || previousStatus === 'rejected')) {
+  if (!env.DEMO_MODE && isOwner && status !== 'closed' && editedContent && (previousStatus === 'approved' || previousStatus === 'rejected')) {
     job.status = 'pending';
     job.isApproved = false;
     job.approvalNotes =
@@ -421,7 +468,7 @@ const updateJob = asyncHandler(async (req, res) => {
   }
 
   await job.save();
-  const updated = await Job.findById(job._id).populate('company', 'companyName industry location');
+  const updated = await Job.findById(job._id).populate('company', 'companyName industry location logoUrl');
 
   await logActivity({
     actor: req.user,

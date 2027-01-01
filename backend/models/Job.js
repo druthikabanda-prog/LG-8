@@ -37,7 +37,11 @@ const eligibilitySchema = new mongoose.Schema(
     },
     requireVerifiedProfile: {
       type: Boolean,
-      default: true,
+      default: false,
+    },
+    requireSkillsMatch: {
+      type: Boolean,
+      default: false,
     },
   },
   { _id: false }
@@ -108,6 +112,26 @@ const jobSchema = new mongoose.Schema(
         Array.isArray(arr)
           ? Array.from(new Set(arr.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 20)))
           : [],
+    },
+    softSkillsRequired: {
+      type: [String],
+      default: [],
+      set: (arr) =>
+        Array.isArray(arr)
+          ? Array.from(new Set(arr.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 20)))
+          : [],
+    },
+    requiredQualifications: {
+      type: String,
+      trim: true,
+      default: '',
+      maxlength: [400, 'Qualifications text too long'],
+    },
+    selectionRounds: {
+      type: String,
+      trim: true,
+      default: '',
+      maxlength: [400, 'Selection rounds text too long'],
     },
     deadline: {
       type: Date,

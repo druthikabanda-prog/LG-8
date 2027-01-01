@@ -58,7 +58,7 @@
   // Bind live clearing for company fields
   bindAutoClear(document.getElementById('c-company'), V.companyName);
   bindAutoClear(document.getElementById('c-industry'), (v) => (v.trim().length >= 2 ? null : 'Industry is required.'));
-  bindAutoClear(document.getElementById('c-email'), V.gmail);
+  bindAutoClear(document.getElementById('c-email'), V.email);
   bindAutoClear(document.getElementById('c-location'), (v) => (v.trim().length >= 2 ? null : 'Location is required.'));
   bindAutoClear(document.getElementById('c-password'), V.password);
   bindAutoClear(document.getElementById('c-confirm'), (v) => V.confirmPassword(document.getElementById('c-password').value, v));
@@ -188,7 +188,7 @@
     const fields = [
       ['c-company', V.companyName(document.getElementById('c-company').value)],
       ['c-industry', document.getElementById('c-industry').value.trim().length >= 2 ? null : 'Industry is required.'],
-      ['c-email', V.gmail(document.getElementById('c-email').value)],
+      ['c-email', V.email(document.getElementById('c-email').value)],
       ['c-location', document.getElementById('c-location').value.trim().length >= 2 ? null : 'Location is required.'],
       ['c-password', V.password(document.getElementById('c-password').value)],
       ['c-confirm', V.confirmPassword(document.getElementById('c-password').value, document.getElementById('c-confirm').value)],

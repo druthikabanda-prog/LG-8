@@ -9,16 +9,26 @@
   const verifyPill = document.getElementById('student-verify-pill');
   const navButtons = document.querySelectorAll('.nav-item[data-section]');
 
+  const demoMode = session.demoMode !== false;
+
   let studentProfile = null;
   async function refreshStudent() {
     const res = await window.API.request('/students/me');
     studentProfile = res.data;
     if (verifyPill) {
-      const vs = studentProfile.verificationStatus || (studentProfile.isVerified ? 'verified' : 'pending');
-      verifyPill.innerHTML = window.UI.statusBadge(
-        vs,
-        vs === 'verified' ? 'VERIFIED' : vs === 'rejected' ? 'REJECTED' : 'PENDING VERIFICATION'
-      );
+      if (demoMode) {
+        const complete = (studentProfile.profileCompletion || 0) >= 80;
+        verifyPill.innerHTML = window.UI.statusBadge(
+          complete ? 'active' : 'pending',
+          complete ? 'Active · Profile Complete' : 'Active · Profile Incomplete'
+        );
+      } else {
+        const vs = studentProfile.verificationStatus || (studentProfile.isVerified ? 'verified' : 'pending');
+        verifyPill.innerHTML = window.UI.statusBadge(
+          vs,
+          vs === 'verified' ? 'VERIFIED' : vs === 'rejected' ? 'REJECTED' : 'PENDING VERIFICATION'
+        );
+      }
     }
     if (studentProfile.user) {
       window.Auth.populateSidebarUser(studentProfile.user);
@@ -90,11 +100,13 @@
       const selectedCount = apps.filter((a) => a.status === 'selected').length;
 
       content.innerHTML = `
-        ${!s.isVerified
+        ${!demoMode && !s.isVerified
           ? s.verificationStatus === 'rejected'
             ? `<div class="alert alert-danger"><strong>Verification Rejected:</strong> Your academic profile verification was rejected.${s.verificationNotes ? ` Reason: ${window.UI.esc(s.verificationNotes)}` : ' Update your details in Profile &amp; Resume for re-review.'}</div>`
             : `<div class="alert alert-warning"><strong>Verification Pending:</strong> Your academic profile awaits verification by the Placement Officer before you can apply to openings requiring verified profiles.</div>`
-          : ''}
+          : (s.missingProfileFields || []).length > 0
+            ? `<div class="alert alert-info"><strong>Profile ${s.profileCompletion ?? 0}% Complete:</strong> Add missing details to strengthen your applications: ${window.UI.esc(s.missingProfileFields.join(', '))}.</div>`
+            : ''}
         <div class="kpi-grid">
           <div class="kpi-card">
             <div class="kpi-label">Current CGPA</div>
@@ -264,9 +276,12 @@
           return `
           <article class="job-card">
             <div class="job-card-head">
-              <div>
-                <h4>${window.UI.esc(j.title)}</h4>
-                <div class="dossier-company">${window.UI.esc(j.company?.companyName || 'Recruiting Partner')}</div>
+              <div style="display:flex;align-items:center;gap:0.65rem;">
+                ${j.company?.logoUrl ? `<img src="${window.UI.esc(j.company.logoUrl)}" alt="${window.UI.esc(j.company.companyName)} logo" style="width:36px;height:36px;object-fit:contain;border:1px solid var(--border-subtle);padding:2px;background:#fff;flex-shrink:0;" />` : ''}
+                <div>
+                  <h4>${window.UI.esc(j.title)}</h4>
+                  <div class="dossier-company">${window.UI.esc(j.company?.companyName || 'Recruiting Partner')}</div>
+                </div>
               </div>
               <span class="job-package">${Number(j.packageLpa).toFixed(1)} LPA</span>
             </div>
@@ -279,17 +294,24 @@
             <div class="job-criteria">
               Min CGPA <strong>${j.eligibility?.minCgpa ?? 0}</strong> &middot; Max Backlogs <strong>${j.eligibility?.maxActiveBacklogs ?? 0}</strong>
               <div class="cell-sub">Branches: ${window.UI.esc((j.eligibility?.eligibleBranches || []).join(', '))}</div>
+              ${(elig.matchingSkills || []).length || (elig.missingSkills || []).length
+                ? `<div class="cell-sub" style="margin-top:0.25rem;">
+                    ${(elig.matchingSkills || []).length ? `<span class="text-positive">Matched: ${window.UI.esc(elig.matchingSkills.join(', '))}</span>` : ''}
+                    ${(elig.matchingSkills || []).length && (elig.missingSkills || []).length ? ' &middot; ' : ''}
+                    ${(elig.missingSkills || []).length ? `<span class="text-negative">Missing: ${window.UI.esc(elig.missingSkills.join(', '))}</span>` : ''}
+                  </div>`
+                : ''}
             </div>
             ${(j.skillsRequired || []).length ? `<div class="chip-list">${j.skillsRequired.map((sk) => `<span class="chip">${window.UI.esc(sk)}</span>`).join('')}</div>` : ''}
             <div class="job-card-foot">
               ${j.hasApplied
                 ? window.UI.statusBadge(j.myApplication?.status || 'applied')
                 : elig.eligible
-                  ? window.UI.statusBadge('eligible')
+                  ? window.UI.statusBadge('eligible', 'Eligible')
                   : window.UI.statusBadge('rejected', `Not Eligible (${elig.reasons.length})`)}
               <div class="table-actions">
-                <button type="button" class="btn btn-sm btn-outline" data-inspect="${j._id}">Details</button>
-                ${!j.hasApplied && elig.eligible ? `<button type="button" class="btn btn-sm btn-primary" data-apply-job="${j._id}">Apply</button>` : ''}
+                <button type="button" class="btn btn-sm btn-outline" data-inspect="${j._id}">View Details</button>
+                ${!j.hasApplied && elig.eligible ? `<button type="button" class="btn btn-sm btn-primary" data-apply-job="${j._id}">Apply Now</button>` : ''}
               </div>
             </div>
           </article>`;
@@ -327,6 +349,9 @@
           <span class="badge badge-info">Deadline: ${window.UI.formatDate(job.deadline)}</span>
         </div>
         <p style="font-size:0.9rem;color:var(--text-secondary);margin-top:0;line-height:1.68;">${window.UI.esc(job.description)}</p>
+        ${job.requiredQualifications ? `<p style="font-size:0.84rem;margin:0 0 0.5rem;"><strong>Qualifications:</strong> ${window.UI.esc(job.requiredQualifications)}</p>` : ''}
+        ${job.selectionRounds ? `<p style="font-size:0.84rem;margin:0 0 0.65rem;"><strong>Selection Rounds:</strong> ${window.UI.esc(job.selectionRounds)}</p>` : ''}
+        ${(job.softSkillsRequired || []).length ? `<p style="font-size:0.84rem;margin:0 0 0.65rem;"><strong>Soft Skills:</strong> ${window.UI.esc(job.softSkillsRequired.join(', '))}</p>` : ''}
         ${(job.skillsRequired || []).length ? `<div class="chip-list" style="margin-bottom:1.1rem;">${job.skillsRequired.map((sk) => `<span class="chip">${window.UI.esc(sk)}</span>`).join('')}</div>` : ''}
         <div class="cell-strong" style="font-size:0.74rem;text-transform:uppercase;letter-spacing:0.1em;margin-bottom:0.65rem;">Automatic Eligibility Check</div>
         <div class="eligibility-list">
@@ -490,9 +515,10 @@
       content.innerHTML = `
         <div class="chart-grid" style="grid-template-columns:1.35fr 0.85fr;">
           <section class="panel">
-            <div class="panel-header"><h2>Academic &amp; Personal Profile</h2>${window.UI.statusBadge(s.verificationStatus || (s.isVerified ? 'verified' : 'pending'))}</div>
+        <div class="panel-header"><h2>Academic &amp; Personal Profile</h2>${demoMode ? window.UI.statusBadge((s.profileCompletion || 0) >= 80 ? 'active' : 'pending', `${s.profileCompletion ?? 0}% Complete`) : window.UI.statusBadge(s.verificationStatus || (s.isVerified ? 'verified' : 'pending'))}</div>
             <div class="panel-body">
-              <div class="alert alert-info" style="font-size:0.82rem;">Modifying roll number, branch, CGPA, passing year, or active backlogs resets verification status for Placement Officer re-review.</div>
+              <div class="progress-track" style="margin:0 0 0.75rem;"><div class="progress-fill" style="width:${s.profileCompletion ?? 0}%"></div></div>
+              ${(s.missingProfileFields || []).length ? `<div class="alert alert-info" style="font-size:0.82rem;"><strong>Missing Details:</strong> ${window.UI.esc(s.missingProfileFields.join(', '))}</div>` : `<div class="alert alert-success" style="font-size:0.82rem;"><strong>Profile Complete:</strong> All key academic and resume details are filled in.</div>`}
               <form id="st-profile-form">
                 <div class="form-grid">
                   <div class="form-group"><label>Full Name *</label><input name="name" class="form-control" required value="${window.UI.esc(s.user?.name || '')}" /></div>
@@ -504,13 +530,16 @@
                         .join('')}
                     </select>
                   </div>
+                  <div class="form-group"><label>Specialization</label><input name="specialization" class="form-control" maxlength="100" value="${window.UI.esc(s.specialization || '')}" placeholder="e.g., AI &amp; Cloud Systems" /></div>
                   <div class="form-group"><label>CGPA (0&ndash;10) *</label><input name="cgpa" type="number" step="0.01" min="0" max="10" class="form-control" required value="${s.cgpa}" /></div>
                   <div class="form-group"><label>Passing Year *</label><input name="passingYear" type="number" min="2000" max="2050" class="form-control" required value="${s.passingYear}" /></div>
                   <div class="form-group"><label>Active Backlogs</label><input name="activeBacklogs" type="number" min="0" max="50" class="form-control" value="${s.activeBacklogs}" /></div>
-                  <div class="form-group full"><label>Technical Skills (comma separated)</label><input name="skills" class="form-control" value="${window.UI.esc((s.skills || []).join(', '))}" /></div>
                   <div class="form-group"><label>Phone</label><input name="phone" class="form-control" value="${window.UI.esc(s.phone || '')}" /></div>
+                  <div class="form-group full"><label>Technical Skills (comma separated)</label><input name="skills" class="form-control" value="${window.UI.esc((s.skills || []).join(', '))}" placeholder="Java, Node.js, MongoDB, React" /></div>
+                  <div class="form-group full"><label>Soft Skills (comma separated)</label><input name="softSkills" class="form-control" value="${window.UI.esc((s.softSkills || []).join(', '))}" placeholder="Communication, Leadership, Teamwork" /></div>
+                  <div class="form-group full"><label>Certifications (comma separated)</label><input name="certifications" class="form-control" value="${window.UI.esc((s.certifications || []).join(', '))}" placeholder="AWS Cloud Practitioner, MongoDB Developer" /></div>
                   <div class="form-group"><label>LinkedIn URL (https://...)</label><input name="linkedinUrl" type="url" class="form-control" value="${window.UI.esc(s.linkedinUrl || '')}" placeholder="https://linkedin.com/in/..." /></div>
-                  <div class="form-group full"><label>GitHub URL (https://...)</label><input name="githubUrl" type="url" class="form-control" value="${window.UI.esc(s.githubUrl || '')}" placeholder="https://github.com/..." /></div>
+                  <div class="form-group"><label>GitHub URL (https://...)</label><input name="githubUrl" type="url" class="form-control" value="${window.UI.esc(s.githubUrl || '')}" placeholder="https://github.com/..." /></div>
                   <div class="form-group full"><label>Summary / Bio</label><textarea name="bio" class="form-control">${window.UI.esc(s.bio || '')}</textarea></div>
                 </div>
 
@@ -555,6 +584,12 @@
                     <input name="class10Score" class="form-control" maxlength="30" value="${window.UI.esc(s.class10Score || '')}" placeholder="e.g., 95.2% or 9.8 CGPA" />
                   </div>
                 </div>
+
+                <div class="profile-subsection">
+                  <h3 class="profile-subsection-title">Projects</h3>
+                  <button type="button" class="btn btn-outline btn-sm" id="add-project-btn">+ Add Project</button>
+                </div>
+                <div id="projects-list"></div>
 
                 <div class="profile-subsection">
                   <h3 class="profile-subsection-title">Internship Details</h3>
@@ -609,6 +644,38 @@
       document.getElementById('open-resume-format-btn').addEventListener('click', () => openResumeFormatModal(s, 'prefilled'));
       document.getElementById('open-resume-guide-btn').addEventListener('click', () => openResumeFormatModal(s, 'blank'));
 
+      const projectsListEl = document.getElementById('projects-list');
+      const addProjectRow = (item = {}) => {
+        const currentCount = projectsListEl.querySelectorAll('.project-entry').length;
+        if (currentCount >= 15) {
+          window.UI.toast('You can add up to 15 projects.', 'warning');
+          return;
+        }
+        const row = document.createElement('div');
+        row.className = 'internship-entry project-entry';
+        row.innerHTML = `
+          <div class="internship-entry-head">
+            <span class="proj-label">Project #${currentCount + 1}</span>
+            <button type="button" class="btn-link remove-project-btn" style="color:var(--status-negative);font-size:0.76rem;">Remove</button>
+          </div>
+          <div class="form-grid" style="margin-bottom:0;">
+            <div class="form-group"><label>Project Title</label><input data-pfield="title" class="form-control" maxlength="120" value="${window.UI.esc(item.title || '')}" placeholder="e.g., Campus Placement Portal" /></div>
+            <div class="form-group"><label>Tech Stack</label><input data-pfield="techStack" class="form-control" maxlength="200" value="${window.UI.esc(item.techStack || '')}" placeholder="Node.js, Express, MongoDB" /></div>
+            <div class="form-group full"><label>Project Link (optional)</label><input data-pfield="link" class="form-control" maxlength="200" value="${window.UI.esc(item.link || '')}" placeholder="https://github.com/..." /></div>
+            <div class="form-group full" style="margin-bottom:0;"><label>Description</label><textarea data-pfield="description" class="form-control" maxlength="600" rows="2" placeholder="What you built and key outcomes...">${window.UI.esc(item.description || '')}</textarea></div>
+          </div>
+        `;
+        row.querySelector('.remove-project-btn').addEventListener('click', () => {
+          row.remove();
+          projectsListEl.querySelectorAll('.proj-label').forEach((lbl, idx) => {
+            lbl.textContent = `Project #${idx + 1}`;
+          });
+        });
+        projectsListEl.appendChild(row);
+      };
+      (Array.isArray(s.projects) ? s.projects : []).forEach((item) => addProjectRow(item));
+      document.getElementById('add-project-btn').addEventListener('click', () => addProjectRow({}));
+
       const internshipsListEl = document.getElementById('internships-list');
       const addInternshipRow = (item = {}) => {
         const currentCount = internshipsListEl.querySelectorAll('.internship-entry').length;
@@ -646,6 +713,14 @@
       document.getElementById('st-profile-form').addEventListener('submit', async (e) => {
         e.preventDefault();
         const fd = new FormData(e.target);
+        const projects = Array.from(projectsListEl.querySelectorAll('.project-entry'))
+          .map((row) => ({
+            title: row.querySelector('[data-pfield="title"]').value.trim(),
+            techStack: row.querySelector('[data-pfield="techStack"]').value.trim(),
+            link: row.querySelector('[data-pfield="link"]').value.trim(),
+            description: row.querySelector('[data-pfield="description"]').value.trim(),
+          }))
+          .filter((item) => item.title || item.techStack || item.description || item.link);
         const internships = Array.from(internshipsListEl.querySelectorAll('.internship-entry'))
           .map((row) => ({
             role: row.querySelector('[data-field="role"]').value.trim(),
@@ -665,6 +740,10 @@
               passingYear: Number(fd.get('passingYear')),
               activeBacklogs: Number(fd.get('activeBacklogs')) || 0,
               skills: String(fd.get('skills') || '').split(',').map((sk) => sk.trim()).filter(Boolean),
+              specialization: fd.get('specialization').trim(),
+              softSkills: String(fd.get('softSkills') || '').split(',').map((sk) => sk.trim()).filter(Boolean),
+              certifications: String(fd.get('certifications') || '').split(',').map((sk) => sk.trim()).filter(Boolean),
+              projects,
               phone: fd.get('phone').trim(),
               linkedinUrl: fd.get('linkedinUrl').trim(),
               githubUrl: fd.get('githubUrl').trim(),

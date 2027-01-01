@@ -54,6 +54,19 @@ const companySchema = new mongoose.Schema(
       default: '',
       maxlength: [20, 'Phone number cannot exceed 20 characters'],
     },
+    contactEmail: {
+      type: String,
+      trim: true,
+      lowercase: true,
+      default: '',
+      maxlength: [120, 'Contact email too long'],
+    },
+    logoUrl: {
+      type: String,
+      trim: true,
+      default: '',
+      maxlength: [300000, 'Logo data exceeds allowed size (max ~200 KB image)'],
+    },
     isApproved: {
       type: Boolean,
       default: false,
@@ -84,6 +97,7 @@ const companySchema = new mongoose.Schema(
   {
     timestamps: true,
     toJSON: {
+      virtuals: true,
       transform(_doc, ret) {
         if (ret.approvalStatus === 'approved' || ret.isApproved === true) {
           ret.approvalStatus = ret.approvalStatus === 'rejected' ? 'rejected' : 'approved';
@@ -99,10 +113,32 @@ const companySchema = new mongoose.Schema(
   }
 );
 
+companySchema.virtual('profileComplete').get(function getCompanyProfileComplete() {
+  return Boolean(
+    this.companyName &&
+    this.industry &&
+    this.location &&
+    this.description &&
+    this.description.trim().length >= 10 &&
+    (this.hrName || this.contactEmail)
+  );
+});
+
 companySchema.index(
   { companyName: 1 },
   { unique: true, collation: { locale: 'en', strength: 2 } }
 );
+companySchema.virtual('profileComplete').get(function getCompanyProfileComplete() {
+  return Boolean(
+    this.companyName &&
+    this.industry &&
+    this.location &&
+    this.description &&
+    this.description.trim().length >= 10 &&
+    (this.hrName || this.contactEmail)
+  );
+});
+
 companySchema.index({ companyName: 1, approvalStatus: 1 });
 
 module.exports = mongoose.model('Company', companySchema);
