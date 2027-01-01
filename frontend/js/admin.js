@@ -1,0 +1,736 @@
+(async function initAdminDashboard() {
+  window.UI.initStaticIcons();
+  window.Auth.setupDashboardShell();
+  const session = await window.Auth.requireRole('admin');
+  if (!session) return;
+
+  const content = document.getElementById('content-area');
+  const pageTitle = document.getElementById('page-title');
+  const navButtons = document.querySelectorAll('.nav-item[data-section]');
+
+  document.getElementById('export-csv-btn').addEventListener('click', async () => {
+    try {
+      await window.API.downloadFile('/reports/export?status=selected', 'placement_selected_candidates.csv');
+      window.UI.toast('Selected candidates CSV exported.', 'success');
+    } catch (err) {
+      window.UI.toast(err.message, 'error');
+    }
+  });
+
+  const titles = {
+    overview: 'Executive Overview',
+    users: 'Users & Officer Provisioning',
+    students: 'Students Directory',
+    companies: 'Companies Directory',
+    jobs: 'Job Postings Governance',
+    drives: 'Drives & Audit Trail',
+    reports: 'Placement Analytics & Reports',
+  };
+
+  function setSection(section) {
+    const valid = titles[section] ? section : 'overview';
+    if (window.location.hash !== `#${valid}`) {
+      history.replaceState(null, '', `#${valid}`);
+    }
+    navButtons.forEach((b) => b.classList.toggle('active', b.dataset.section === valid));
+    pageTitle.textContent = titles[valid];
+    document.getElementById('sidebar').classList.remove('open');
+    document.getElementById('sidebar-backdrop').classList.remove('open');
+
+    if (valid === 'overview') renderOverview();
+    else if (valid === 'users') renderUsers();
+    else if (valid === 'students') renderStudents();
+    else if (valid === 'companies') renderCompanies();
+    else if (valid === 'jobs') renderJobs();
+    else if (valid === 'drives') renderDrives();
+    else if (valid === 'reports') renderReports();
+  }
+
+  navButtons.forEach((btn) => btn.addEventListener('click', () => setSection(btn.dataset.section)));
+
+  async function renderOverview() {
+    content.innerHTML = window.UI.loadingHtml('Loading system statistics...');
+    try {
+      const res = await window.API.request('/admin/stats');
+      const { overview, statusBreakdown, branchWise, companyWise, roleBreakdown } = res.data;
+
+      content.innerHTML = `
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">Registered Students</div>
+            <div class="kpi-value">${overview.totalStudents}</div>
+            <div class="kpi-sub">${overview.verifiedStudents} verified records</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Recruiting Companies</div>
+            <div class="kpi-value">${overview.totalCompanies}</div>
+            <div class="kpi-sub">${overview.approvedCompanies} approved &middot; ${overview.pendingCompanies} pending</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Approved Job Roles</div>
+            <div class="kpi-value">${overview.approvedJobs}</div>
+            <div class="kpi-sub">${overview.pendingJobs} awaiting approval</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Placed Students</div>
+            <div class="kpi-value">${overview.selectedStudents}</div>
+            <div class="kpi-sub">${overview.placementRate}% rate &middot; High ${overview.highestPackageLpa} LPA</div>
+          </div>
+        </div>
+
+        <div class="chart-grid">
+          <section class="panel">
+            <div class="panel-header"><h2>Branch Placement Rate</h2></div>
+            <div class="panel-body" id="admin-branch-chart"></div>
+          </section>
+          <section class="panel">
+            <div class="panel-header"><h2>Application Distribution</h2></div>
+            <div class="panel-body" id="admin-donut-chart"></div>
+          </section>
+        </div>
+
+        <section class="panel">
+          <div class="panel-header"><h2>Account Role Breakdown</h2></div>
+          <div class="panel-body">
+            <div class="role-grid">
+              ${['admin', 'officer', 'company', 'student']
+                .map((r) => {
+                  const info = roleBreakdown?.[r] || { total: 0, active: 0 };
+                  return `<div class="role-stat-box">
+                    ${window.UI.statusBadge(r)}
+                    <div class="role-stat-num">${info.total}</div>
+                    <div class="cell-sub">${info.active} active account(s)</div>
+                  </div>`;
+                })
+                .join('')}
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header"><h2>Company Recruitment Ledger</h2></div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Company</th>
+                  <th>Industry</th>
+                  <th>Status</th>
+                  <th class="text-right">Jobs</th>
+                  <th class="text-right">Applications</th>
+                  <th class="text-right">Selected</th>
+                  <th class="text-right">Max Package</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${(companyWise || []).length
+                  ? companyWise
+                      .map(
+                        (c) => `<tr>
+                          <td class="cell-strong">${window.UI.esc(c.companyName)}</td>
+                          <td>${window.UI.esc(c.industry)}</td>
+                          <td>${window.UI.statusBadge(c.approvalStatus)}</td>
+                          <td class="text-right tabular">${c.approvedJobs}/${c.totalJobs}</td>
+                          <td class="text-right tabular">${c.totalApplications}</td>
+                          <td class="text-right tabular cell-strong text-positive">${c.selectedCount}</td>
+                          <td class="text-right tabular">${c.maxPackageLpa ? `${c.maxPackageLpa} LPA` : '&mdash;'}</td>
+                        </tr>`
+                      )
+                      .join('')
+                  : `<tr><td colspan="7">${window.UI.emptyHtml('No companies registered')}</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      `;
+
+      window.UI.renderBranchBarChart(document.getElementById('admin-branch-chart'), branchWise);
+      window.UI.renderStatusDonut(document.getElementById('admin-donut-chart'), statusBreakdown);
+    } catch (err) {
+      content.innerHTML = `<div class="alert alert-danger">${window.UI.esc(err.message)}</div>`;
+    }
+  }
+
+  async function renderUsers(page = 1, role = '', search = '', isActive = '') {
+    content.innerHTML = `
+      <section class="panel">
+        <div class="panel-header">
+          <h2>User &amp; Role Management</h2>
+          <button type="button" class="btn btn-primary btn-sm" id="add-officer-btn">Provision Officer</button>
+        </div>
+        <div class="panel-body">
+          <div class="filter-bar">
+            <input id="user-search" class="form-control search-input" placeholder="Search by name or email..." value="${window.UI.esc(search)}" />
+            <select id="user-role" class="form-control" aria-label="Filter by role">
+              <option value="">All Roles</option>
+              <option value="admin" ${role === 'admin' ? 'selected' : ''}>Admin</option>
+              <option value="officer" ${role === 'officer' ? 'selected' : ''}>Officer</option>
+              <option value="company" ${role === 'company' ? 'selected' : ''}>Company</option>
+              <option value="student" ${role === 'student' ? 'selected' : ''}>Student</option>
+            </select>
+            <select id="user-active" class="form-control" aria-label="Filter by account status">
+              <option value="">All Statuses</option>
+              <option value="true" ${isActive === 'true' ? 'selected' : ''}>Active</option>
+              <option value="false" ${isActive === 'false' ? 'selected' : ''}>Inactive</option>
+            </select>
+            <button type="button" class="btn btn-outline btn-sm" id="user-filter-btn">Apply</button>
+          </div>
+          <div id="users-table-wrap">${window.UI.loadingHtml('Fetching accounts...')}</div>
+        </div>
+        <div class="pagination" id="users-pagination"></div>
+      </section>
+    `;
+
+    document.getElementById('add-officer-btn').addEventListener('click', openCreateOfficerModal);
+    document.getElementById('user-filter-btn').addEventListener('click', () => {
+      renderUsers(
+        1,
+        document.getElementById('user-role').value,
+        document.getElementById('user-search').value.trim(),
+        document.getElementById('user-active').value
+      );
+    });
+
+    try {
+      const qs = new URLSearchParams({ page, limit: 15 });
+      if (role) qs.set('role', role);
+      if (search) qs.set('search', search);
+      if (isActive) qs.set('isActive', isActive);
+      const res = await window.API.request(`/admin/users?${qs}`);
+      const users = res.data || [];
+      const wrap = document.getElementById('users-table-wrap');
+      const pager = document.getElementById('users-pagination');
+
+      if (!users.length) {
+        wrap.innerHTML = window.UI.emptyHtml('No accounts matched', 'Adjust your search or filter selections.');
+        window.UI.clearPagination(pager);
+        return;
+      }
+
+      wrap.innerHTML = `
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Last Sign-In</th><th>Action</th></tr></thead>
+            <tbody>
+              ${users
+                .map(
+                  (u) => `<tr>
+                    <td class="cell-strong">${window.UI.esc(u.name)}</td>
+                    <td>${window.UI.esc(u.email)}</td>
+                    <td>${window.UI.statusBadge(u.role)}</td>
+                    <td>${window.UI.statusBadge(u.isActive ? 'active' : 'inactive')}</td>
+                    <td class="tabular nowrap">${u.lastLoginAt ? window.UI.formatDateTime(u.lastLoginAt) : 'Never'}</td>
+                    <td>
+                      ${u._id === session.user._id
+                        ? '<span class="cell-sub">Current Account</span>'
+                        : `<button type="button" class="btn btn-sm ${u.isActive ? 'btn-danger' : 'btn-success'}" data-toggle-user="${u._id}" data-name="${window.UI.esc(u.email)}" data-next="${!u.isActive}">
+                            ${u.isActive ? 'Deactivate' : 'Activate'}
+                          </button>`}
+                    </td>
+                  </tr>`
+                )
+                .join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+
+      wrap.querySelectorAll('button[data-toggle-user]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const nextState = btn.dataset.next === 'true';
+          window.UI.confirmModal({
+            title: `${nextState ? 'Activate' : 'Deactivate'} Account`,
+            message: `Confirm ${nextState ? 'reactivation' : 'deactivation'} for ${btn.dataset.name}.`,
+            confirmLabel: nextState ? 'Activate' : 'Deactivate',
+            danger: !nextState,
+            onConfirm: async () => {
+              await window.API.request(`/admin/users/${btn.dataset.toggleUser}/status`, {
+                method: 'PATCH',
+                body: { isActive: nextState },
+              });
+              window.UI.toast(`Account ${nextState ? 'activated' : 'deactivated'}.`, 'success');
+              renderUsers(page, role, search, isActive);
+            },
+          });
+        });
+      });
+
+      window.UI.renderPagination(pager, res.meta, (p) => renderUsers(p, role, search, isActive));
+    } catch (err) {
+      document.getElementById('users-table-wrap').innerHTML = `<div class="alert alert-danger">${window.UI.esc(err.message)}</div>`;
+    }
+  }
+
+  function openCreateOfficerModal() {
+    window.UI.openModal({
+      title: 'Provision Placement Officer',
+      size: 'sm',
+      bodyHtml: `
+        <form id="create-officer-form">
+          <div class="form-group"><label for="of-name">Full Name *</label><input id="of-name" name="name" class="form-control" required placeholder="Official full name" /></div>
+          <div class="form-group"><label for="of-email">Institutional Email *</label><input id="of-email" name="email" type="email" class="form-control" required placeholder="officer@institution.edu" /></div>
+          <div class="form-group"><label for="of-pw">Initial Password *</label><input id="of-pw" name="password" type="password" class="form-control" required minlength="8" placeholder="8+ chars, letter &amp; number" /></div>
+          <button type="submit" class="btn btn-primary" style="width:100%;">Create Officer Account</button>
+        </form>
+      `,
+      onMount(backdrop) {
+        backdrop.querySelector('#create-officer-form').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          try {
+            await window.API.request('/admin/officers', {
+              method: 'POST',
+              body: {
+                name: fd.get('name').trim(),
+                email: fd.get('email').trim(),
+                password: fd.get('password'),
+              },
+            });
+            window.UI.closeModal();
+            window.UI.toast('Placement Officer account created.', 'success');
+            renderUsers();
+          } catch (err) {
+            window.UI.toast(err.message, 'error');
+          }
+        });
+      },
+    });
+  }
+
+  async function renderStudents(page = 1, search = '', branch = '', isVerified = '') {
+    content.innerHTML = `
+      <section class="panel">
+        <div class="panel-header"><h2>Registered Students</h2></div>
+        <div class="panel-body">
+          <div class="filter-bar">
+            <input id="st-search" class="form-control search-input" placeholder="Search name, roll number, skills..." value="${window.UI.esc(search)}" />
+            <select id="st-branch" class="form-control" aria-label="Filter by branch">
+              <option value="">All Branches</option>
+              ${['CSE', 'IT', 'ECE', 'EEE', 'MECH', 'CIVIL', 'AIML', 'DS', 'CHEM', 'OTHER']
+                .map((b) => `<option value="${b}" ${branch === b ? 'selected' : ''}>${b}</option>`)
+                .join('')}
+            </select>
+            <select id="st-ver" class="form-control" aria-label="Filter by verification">
+              <option value="">All Verification States</option>
+              <option value="false" ${isVerified === 'false' ? 'selected' : ''}>Unverified</option>
+              <option value="true" ${isVerified === 'true' ? 'selected' : ''}>Verified</option>
+            </select>
+            <button type="button" class="btn btn-outline btn-sm" id="st-apply">Filter</button>
+          </div>
+          <div id="st-wrap">${window.UI.loadingHtml()}</div>
+        </div>
+        <div class="pagination" id="st-pagination"></div>
+      </section>
+    `;
+
+    document.getElementById('st-apply').addEventListener('click', () => {
+      renderStudents(
+        1,
+        document.getElementById('st-search').value.trim(),
+        document.getElementById('st-branch').value,
+        document.getElementById('st-ver').value
+      );
+    });
+
+    try {
+      const qs = new URLSearchParams({ page, limit: 15, sort: '-cgpa' });
+      if (search) qs.set('search', search);
+      if (branch) qs.set('branch', branch);
+      if (isVerified) qs.set('isVerified', isVerified);
+      const res = await window.API.request(`/students?${qs}`);
+      const students = res.data || [];
+      const wrap = document.getElementById('st-wrap');
+      const pager = document.getElementById('st-pagination');
+
+      if (!students.length) {
+        wrap.innerHTML = window.UI.emptyHtml('No students found');
+        window.UI.clearPagination(pager);
+        return;
+      }
+
+      wrap.innerHTML = `
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Roll No</th><th>Student</th><th>Branch / Year</th><th class="text-right">CGPA</th><th class="text-right">Backlogs</th><th>Verification</th><th>Resume</th><th>Action</th></tr></thead>
+            <tbody>
+              ${students
+                .map(
+                  (s) => `<tr>
+                    <td class="cell-strong tabular">${window.UI.esc(s.rollNumber)}</td>
+                    <td><div class="cell-strong">${window.UI.esc(s.user?.name || '—')}</div><div class="cell-sub">${window.UI.esc(s.user?.email || '')}</div></td>
+                    <td class="tabular">${window.UI.esc(s.branch)} (${s.passingYear})</td>
+                    <td class="text-right tabular cell-strong">${Number(s.cgpa).toFixed(2)}</td>
+                    <td class="text-right tabular">${s.activeBacklogs}</td>
+                    <td>${window.UI.statusBadge(s.isVerified ? 'verified' : 'unverified')}</td>
+                    <td>${s.hasResume ? `<button type="button" class="btn btn-sm btn-outline" data-dl-resume="${s._id}" data-roll="${window.UI.esc(s.rollNumber)}">PDF</button>` : '<span class="cell-sub">None</span>'}</td>
+                    <td>
+                      <button type="button" class="btn btn-sm ${s.isVerified ? 'btn-outline' : 'btn-success'}" data-ver-id="${s._id}" data-next="${!s.isVerified}">
+                        ${s.isVerified ? 'Unverify' : 'Verify'}
+                      </button>
+                    </td>
+                  </tr>`
+                )
+                .join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+
+      wrap.querySelectorAll('button[data-dl-resume]').forEach((btn) => {
+        btn.addEventListener('click', () =>
+          window.API.downloadFile(`/students/${btn.dataset.dlResume}/resume`, `${btn.dataset.roll}_resume.pdf`).catch((e) => window.UI.toast(e.message, 'error'))
+        );
+      });
+      wrap.querySelectorAll('button[data-ver-id]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const next = btn.dataset.next === 'true';
+          try {
+            await window.API.request(`/students/${btn.dataset.verId}/verify`, {
+              method: 'PATCH',
+              body: { isVerified: next, notes: next ? 'Verified by Administrator.' : 'Marked unverified by Administrator.' },
+            });
+            window.UI.toast(`Student marked ${next ? 'verified' : 'unverified'}.`, 'success');
+            renderStudents(page, search, branch, isVerified);
+          } catch (err) {
+            window.UI.toast(err.message, 'error');
+          }
+        });
+      });
+
+      window.UI.renderPagination(pager, res.meta, (p) => renderStudents(p, search, branch, isVerified));
+    } catch (err) {
+      document.getElementById('st-wrap').innerHTML = `<div class="alert alert-danger">${window.UI.esc(err.message)}</div>`;
+    }
+  }
+
+  async function renderCompanies(page = 1, search = '', status = '') {
+    content.innerHTML = `
+      <section class="panel">
+        <div class="panel-header"><h2>Recruiting Companies</h2></div>
+        <div class="panel-body">
+          <div class="filter-bar">
+            <input id="co-search" class="form-control search-input" placeholder="Search company, industry, location..." value="${window.UI.esc(search)}" />
+            <select id="co-status" class="form-control" aria-label="Filter by approval status">
+              <option value="">All Statuses</option>
+              <option value="pending" ${status === 'pending' ? 'selected' : ''}>Pending</option>
+              <option value="approved" ${status === 'approved' ? 'selected' : ''}>Approved</option>
+              <option value="rejected" ${status === 'rejected' ? 'selected' : ''}>Rejected</option>
+            </select>
+            <button type="button" class="btn btn-outline btn-sm" id="co-apply">Filter</button>
+          </div>
+          <div id="co-wrap">${window.UI.loadingHtml()}</div>
+        </div>
+        <div class="pagination" id="co-pagination"></div>
+      </section>
+    `;
+
+    document.getElementById('co-apply').addEventListener('click', () => {
+      renderCompanies(1, document.getElementById('co-search').value.trim(), document.getElementById('co-status').value);
+    });
+
+    try {
+      const qs = new URLSearchParams({ page, limit: 15 });
+      if (search) qs.set('search', search);
+      if (status) qs.set('approvalStatus', status);
+      const res = await window.API.request(`/companies?${qs}`);
+      const companies = res.data || [];
+      const wrap = document.getElementById('co-wrap');
+      const pager = document.getElementById('co-pagination');
+
+      if (!companies.length) {
+        wrap.innerHTML = window.UI.emptyHtml('No companies matched');
+        window.UI.clearPagination(pager);
+        return;
+      }
+
+      wrap.innerHTML = `<div class="table-wrap"><table>
+        <thead><tr><th>Company</th><th>Industry</th><th>Location</th><th>Contact</th><th>Status</th><th>Action</th></tr></thead>
+        <tbody>${companies
+          .map(
+            (c) => `<tr>
+              <td><div class="cell-strong">${window.UI.esc(c.companyName)}</div><div class="cell-sub">${window.UI.esc(c.website || '')}</div></td>
+              <td>${window.UI.esc(c.industry)}</td>
+              <td>${window.UI.esc(c.location)}</td>
+              <td><div>${window.UI.esc(c.hrName || c.user?.name || '—')}</div><div class="cell-sub">${window.UI.esc(c.user?.email || '')}</div></td>
+              <td>${window.UI.statusBadge(c.approvalStatus)}</td>
+              <td><div class="table-actions">
+                ${c.approvalStatus !== 'approved' ? `<button type="button" class="btn btn-sm btn-success" data-co="${c._id}" data-st="approved">Approve</button>` : ''}
+                ${c.approvalStatus !== 'rejected' ? `<button type="button" class="btn btn-sm btn-danger" data-co="${c._id}" data-st="rejected">Reject</button>` : ''}
+              </div></td>
+            </tr>`
+          )
+          .join('')}</tbody>
+      </table></div>`;
+
+      wrap.querySelectorAll('button[data-co]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          try {
+            await window.API.request(`/companies/${btn.dataset.co}/approve`, {
+              method: 'PATCH',
+              body: { status: btn.dataset.st, notes: `Updated to ${btn.dataset.st} by Administrator.` },
+            });
+            window.UI.toast(`Company ${btn.dataset.st}.`, 'success');
+            renderCompanies(page, search, status);
+          } catch (err) {
+            window.UI.toast(err.message, 'error');
+          }
+        });
+      });
+
+      window.UI.renderPagination(pager, res.meta, (p) => renderCompanies(p, search, status));
+    } catch (err) {
+      document.getElementById('co-wrap').innerHTML = `<div class="alert alert-danger">${window.UI.esc(err.message)}</div>`;
+    }
+  }
+
+  async function renderJobs(page = 1, search = '', status = '') {
+    content.innerHTML = `
+      <section class="panel">
+        <div class="panel-header"><h2>Job Postings Oversight</h2></div>
+        <div class="panel-body">
+          <div class="filter-bar">
+            <input id="ad-job-search" class="form-control search-input" placeholder="Search job title, company, location..." value="${window.UI.esc(search)}" />
+            <select id="ad-job-status" class="form-control" aria-label="Filter by job status">
+              <option value="">All Statuses</option>
+              <option value="pending" ${status === 'pending' ? 'selected' : ''}>Pending</option>
+              <option value="approved" ${status === 'approved' ? 'selected' : ''}>Approved</option>
+              <option value="rejected" ${status === 'rejected' ? 'selected' : ''}>Rejected</option>
+              <option value="closed" ${status === 'closed' ? 'selected' : ''}>Closed</option>
+            </select>
+            <button type="button" class="btn btn-outline btn-sm" id="ad-job-apply">Filter</button>
+          </div>
+          <div id="ad-job-wrap">${window.UI.loadingHtml()}</div>
+        </div>
+        <div class="pagination" id="ad-job-pagination"></div>
+      </section>
+    `;
+
+    document.getElementById('ad-job-apply').addEventListener('click', () => {
+      renderJobs(1, document.getElementById('ad-job-search').value.trim(), document.getElementById('ad-job-status').value);
+    });
+
+    try {
+      const qs = new URLSearchParams({ page, limit: 15 });
+      if (search) qs.set('search', search);
+      if (status) qs.set('status', status);
+      const res = await window.API.request(`/jobs?${qs}`);
+      const jobs = res.data || [];
+      const wrap = document.getElementById('ad-job-wrap');
+      const pager = document.getElementById('ad-job-pagination');
+
+      if (!jobs.length) {
+        wrap.innerHTML = window.UI.emptyHtml('No job postings found');
+        window.UI.clearPagination(pager);
+        return;
+      }
+
+      wrap.innerHTML = `<div class="table-wrap"><table>
+        <thead><tr><th>Role</th><th>Company</th><th class="text-right">Package</th><th>Deadline</th><th class="text-right">Applicants</th><th>Status</th><th>Action</th></tr></thead>
+        <tbody>${jobs
+          .map(
+            (j) => `<tr>
+              <td><div class="cell-strong">${window.UI.esc(j.title)}</div><div class="cell-sub">${window.UI.esc(j.location)} &middot; ${window.UI.esc(j.workMode)}</div></td>
+              <td>${window.UI.esc(j.company?.companyName || '—')}</td>
+              <td class="text-right tabular cell-strong">${Number(j.packageLpa).toFixed(1)} LPA</td>
+              <td class="tabular nowrap">${window.UI.formatDate(j.deadline)}</td>
+              <td class="text-right tabular">${j.applicantCount ?? 0}</td>
+              <td>${window.UI.statusBadge(j.status)}</td>
+              <td><div class="table-actions">
+                ${j.status !== 'approved' ? `<button type="button" class="btn btn-sm btn-success" data-job="${j._id}" data-st="approved">Approve</button>` : ''}
+                ${j.status === 'pending' ? `<button type="button" class="btn btn-sm btn-danger" data-job="${j._id}" data-st="rejected">Reject</button>` : ''}
+                ${j.status === 'approved' ? `<button type="button" class="btn btn-sm btn-outline" data-job="${j._id}" data-st="closed">Close</button>` : ''}
+              </div></td>
+            </tr>`
+          )
+          .join('')}</tbody>
+      </table></div>`;
+
+      wrap.querySelectorAll('button[data-job]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          try {
+            await window.API.request(`/jobs/${btn.dataset.job}/approve`, {
+              method: 'PATCH',
+              body: { status: btn.dataset.st, notes: `Updated to ${btn.dataset.st} by Administrator.` },
+            });
+            window.UI.toast(`Job posting ${btn.dataset.st}.`, 'success');
+            renderJobs(page, search, status);
+          } catch (err) {
+            window.UI.toast(err.message, 'error');
+          }
+        });
+      });
+
+      window.UI.renderPagination(pager, res.meta, (p) => renderJobs(p, search, status));
+    } catch (err) {
+      document.getElementById('ad-job-wrap').innerHTML = `<div class="alert alert-danger">${window.UI.esc(err.message)}</div>`;
+    }
+  }
+
+  async function renderDrives(roleFilter = '', actionFilter = '') {
+    content.innerHTML = `
+      <section class="panel">
+        <div class="panel-header"><h2>SQLite Placement Drive Register</h2></div>
+        <div class="panel-body" id="dr-wrap">${window.UI.loadingHtml()}</div>
+      </section>
+      <section class="panel">
+        <div class="panel-header"><h2>SQLite Activity Audit Trail</h2></div>
+        <div class="panel-body">
+          <div class="filter-bar">
+            <input id="log-action" class="form-control search-input" placeholder="Filter action (e.g., LOGIN, JOB, DRIVE)..." value="${window.UI.esc(actionFilter)}" />
+            <select id="log-role" class="form-control" aria-label="Filter logs by actor role">
+              <option value="">All Roles</option>
+              <option value="admin" ${roleFilter === 'admin' ? 'selected' : ''}>Admin</option>
+              <option value="officer" ${roleFilter === 'officer' ? 'selected' : ''}>Officer</option>
+              <option value="company" ${roleFilter === 'company' ? 'selected' : ''}>Company</option>
+              <option value="student" ${roleFilter === 'student' ? 'selected' : ''}>Student</option>
+            </select>
+            <button type="button" class="btn btn-outline btn-sm" id="log-apply">Filter Logs</button>
+          </div>
+          <div id="act-wrap">${window.UI.loadingHtml()}</div>
+        </div>
+      </section>
+    `;
+
+    document.getElementById('log-apply').addEventListener('click', () => {
+      renderDrives(document.getElementById('log-role').value, document.getElementById('log-action').value.trim());
+    });
+
+    try {
+      const logQs = new URLSearchParams({ limit: 60 });
+      if (roleFilter) logQs.set('role', roleFilter);
+      if (actionFilter) logQs.set('actionType', actionFilter);
+
+      const [drivesRes, logsRes] = await Promise.all([
+        window.API.request('/drives'),
+        window.API.request(`/drives/activity/logs?${logQs}`),
+      ]);
+      const drives = drivesRes.data || [];
+      const logs = logsRes.data || [];
+
+      document.getElementById('dr-wrap').innerHTML = drives.length
+        ? `<div class="table-wrap"><table>
+            <thead><tr><th>ID</th><th>Drive Title</th><th>Company</th><th>Date</th><th>Mode</th><th class="text-right">Package</th><th>Branches</th><th class="text-right">Logs</th><th>Status</th></tr></thead>
+            <tbody>${drives
+              .map(
+                (d) => `<tr>
+                  <td class="tabular">#${d.id}</td>
+                  <td class="cell-strong">${window.UI.esc(d.drive_title)}</td>
+                  <td>${window.UI.esc(d.company_name)}</td>
+                  <td class="tabular nowrap">${window.UI.formatDate(d.drive_date)}</td>
+                  <td><span class="badge badge-gold">${window.UI.esc(d.mode)}</span></td>
+                  <td class="text-right tabular">${Number(d.package_lpa || 0).toFixed(1)} LPA</td>
+                  <td>${window.UI.esc(d.eligible_branches)}</td>
+                  <td class="text-right tabular">${d.activity_count}</td>
+                  <td>${window.UI.statusBadge(d.status)}</td>
+                </tr>`
+              )
+              .join('')}</tbody>
+          </table></div>`
+        : window.UI.emptyHtml('No drives registered');
+
+      document.getElementById('act-wrap').innerHTML = logs.length
+        ? `<div class="table-wrap"><table>
+            <thead><tr><th>Timestamp</th><th>Actor</th><th>Action</th><th>Linked Drive</th><th>Description</th></tr></thead>
+            <tbody>${logs
+              .map(
+                (l) => `<tr>
+                  <td class="tabular nowrap">${window.UI.formatDateTime(l.created_at)}</td>
+                  <td>${window.UI.statusBadge(l.actor_role)}<div class="cell-sub">${window.UI.esc(l.actor_email || '')}</div></td>
+                  <td><span class="badge badge-neutral">${window.UI.esc(l.action_type)}</span></td>
+                  <td>${l.drive_title ? window.UI.esc(l.drive_title) : '&mdash;'}</td>
+                  <td>${window.UI.esc(l.description)}</td>
+                </tr>`
+              )
+              .join('')}</tbody>
+          </table></div>`
+        : window.UI.emptyHtml('No activity logs match this filter');
+    } catch (err) {
+      document.getElementById('dr-wrap').innerHTML = `<div class="alert alert-danger">${window.UI.esc(err.message)}</div>`;
+    }
+  }
+
+  async function renderReports() {
+    content.innerHTML = window.UI.loadingHtml('Generating placement report...');
+    try {
+      const res = await window.API.request('/reports/summary');
+      const { overview, branchWise, companyWise } = res.data;
+      content.innerHTML = `
+        <section class="panel">
+          <div class="panel-header">
+            <h2>Streamed CSV Exports</h2>
+            <div class="table-actions">
+              <button type="button" class="btn btn-primary btn-sm" data-export="selected">Selected CSV</button>
+              <button type="button" class="btn btn-outline btn-sm" data-export="shortlisted">Shortlisted CSV</button>
+              <button type="button" class="btn btn-outline btn-sm" data-export="rejected">Rejected CSV</button>
+              <button type="button" class="btn btn-outline btn-sm" data-export="all">All Applications CSV</button>
+            </div>
+          </div>
+          <div class="panel-body">
+            <div class="kpi-grid" style="margin-bottom:0;">
+              <div class="kpi-card"><div class="kpi-label">Total Applications</div><div class="kpi-value">${overview.totalApplications}</div></div>
+              <div class="kpi-card"><div class="kpi-label">Selected Offers</div><div class="kpi-value text-positive">${overview.selectedOffers}</div></div>
+              <div class="kpi-card"><div class="kpi-label">Rejected</div><div class="kpi-value text-negative">${overview.rejectedApplications}</div></div>
+              <div class="kpi-card"><div class="kpi-label">Average Package</div><div class="kpi-value">${overview.averagePackageLpa} LPA</div></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header"><h2>Branch-wise Placement Summary</h2></div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Branch</th><th class="text-right">Students</th><th class="text-right">Verified</th><th class="text-right">Placed</th><th class="text-right">Offers</th><th class="text-right">Avg CGPA</th><th class="text-right">Rate</th></tr></thead>
+            <tbody>${(branchWise || [])
+              .map(
+                (b) => `<tr>
+                  <td class="cell-strong">${window.UI.esc(b.branch)}</td>
+                  <td class="text-right tabular">${b.totalStudents}</td>
+                  <td class="text-right tabular">${b.verifiedStudents}</td>
+                  <td class="text-right tabular text-positive cell-strong">${b.placedStudents}</td>
+                  <td class="text-right tabular">${b.totalOffers}</td>
+                  <td class="text-right tabular">${b.avgCgpa}</td>
+                  <td class="text-right tabular">${b.placementRate}%</td>
+                </tr>`
+              )
+              .join('')}</tbody>
+          </table></div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header"><h2>Company-wise Outcomes</h2></div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Company</th><th>Industry</th><th class="text-right">Approved Jobs</th><th class="text-right">Applications</th><th class="text-right">Shortlisted</th><th class="text-right">Selected</th><th class="text-right">Rejected</th></tr></thead>
+            <tbody>${(companyWise || [])
+              .map(
+                (c) => `<tr>
+                  <td class="cell-strong">${window.UI.esc(c.companyName)}</td>
+                  <td>${window.UI.esc(c.industry)}</td>
+                  <td class="text-right tabular">${c.approvedJobs}</td>
+                  <td class="text-right tabular">${c.totalApplications}</td>
+                  <td class="text-right tabular">${c.shortlistedCount}</td>
+                  <td class="text-right tabular text-positive cell-strong">${c.selectedCount}</td>
+                  <td class="text-right tabular">${c.rejectedCount}</td>
+                </tr>`
+              )
+              .join('')}</tbody>
+          </table></div>
+        </section>
+      `;
+
+      content.querySelectorAll('button[data-export]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const st = btn.dataset.export;
+          try {
+            await window.API.downloadFile(`/reports/export?status=${st}`, `placement_${st}_report.csv`);
+            window.UI.toast(`Downloaded ${st} CSV report.`, 'success');
+          } catch (err) {
+            window.UI.toast(err.message, 'error');
+          }
+        });
+      });
+    } catch (err) {
+      content.innerHTML = `<div class="alert alert-danger">${window.UI.esc(err.message)}</div>`;
+    }
+  }
+
+  setSection(window.location.hash.replace('#', '') || 'overview');
+})();

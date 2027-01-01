@@ -1,0 +1,411 @@
+{
+  "info": {
+    "name": "College Placement Management System API",
+    "description": "Complete Postman collection demonstrating all 10 Backend Development syllabus modules: JWT Auth, RBAC, MongoDB CRUD, SQLite CRUD + JOINs, Eligibility Engine, Multer PDF Upload, Streams CSV Export, and Reports.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5000/api" },
+    { "key": "token", "value": "" },
+    { "key": "adminToken", "value": "" },
+    { "key": "officerToken", "value": "" },
+    { "key": "companyToken", "value": "" },
+    { "key": "studentToken", "value": "" },
+    { "key": "jobId", "value": "" },
+    { "key": "companyId", "value": "" },
+    { "key": "applicationId", "value": "" },
+    { "key": "driveId", "value": "1" }
+  ],
+  "item": [
+    {
+      "name": "0. Health & Status",
+      "item": [
+        {
+          "name": "API & Databases Health Check",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/health"
+          }
+        }
+      ]
+    },
+    {
+      "name": "1. Authentication & RBAC",
+      "item": [
+        {
+          "name": "Register Student (201)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Test Student\",\n  \"email\": \"teststudent@campus.edu\",\n  \"password\": \"StrongPass123\",\n  \"rollNumber\": \"BT24CSE999\",\n  \"branch\": \"CSE\",\n  \"cgpa\": 8.6,\n  \"passingYear\": 2027,\n  \"activeBacklogs\": 0,\n  \"skills\": [\"Node.js\", \"MongoDB\", \"SQL\"]\n}"
+            },
+            "url": "{{baseUrl}}/auth/register"
+          }
+        },
+        {
+          "name": "Duplicate Email Registration (409)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Duplicate Student\",\n  \"email\": \"aarav.cse@student.edu\",\n  \"password\": \"Student@123\",\n  \"rollNumber\": \"BT24CSE998\",\n  \"branch\": \"CSE\",\n  \"cgpa\": 8.0,\n  \"passingYear\": 2027\n}"
+            },
+            "url": "{{baseUrl}}/auth/register"
+          }
+        },
+        {
+          "name": "Block Self-Registered Admin Role (403)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Fake Admin\",\n  \"email\": \"hacker@campus.edu\",\n  \"password\": \"Hacker@123\",\n  \"role\": \"admin\",\n  \"rollNumber\": \"BT24CSE888\",\n  \"branch\": \"CSE\",\n  \"cgpa\": 9.0,\n  \"passingYear\": 2027\n}"
+            },
+            "url": "{{baseUrl}}/auth/register"
+          }
+        },
+        {
+          "name": "Login as Admin",
+          "event": [{ "listen": "test", "script": { "exec": ["const res = pm.response.json(); if (res.data?.token) { pm.collectionVariables.set('adminToken', res.data.token); }"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"admin@campus.edu\",\n  \"password\": \"Admin@12345\"\n}" },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "Login as Officer",
+          "event": [{ "listen": "test", "script": { "exec": ["const res = pm.response.json(); if (res.data?.token) { pm.collectionVariables.set('officerToken', res.data.token); }"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"officer@campus.edu\",\n  \"password\": \"Officer@12345\"\n}" },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "Login as Company",
+          "event": [{ "listen": "test", "script": { "exec": ["const res = pm.response.json(); if (res.data?.token) { pm.collectionVariables.set('companyToken', res.data.token); }"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"hr@apexcloud.demo\",\n  \"password\": \"Company@123\"\n}" },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "Login as Student",
+          "event": [{ "listen": "test", "script": { "exec": ["const res = pm.response.json(); if (res.data?.token) { pm.collectionVariables.set('studentToken', res.data.token); }"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"aarav.cse@student.edu\",\n  \"password\": \"Student@123\"\n}" },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "Invalid Login Credentials (401)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"aarav.cse@student.edu\",\n  \"password\": \"WrongPassword\"\n}" },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "Invalid JWT Token (401)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer invalid.jwt.token" }],
+            "url": "{{baseUrl}}/students/me"
+          }
+        },
+        {
+          "name": "Unauthorized Role Access (403)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{studentToken}}" }],
+            "url": "{{baseUrl}}/admin/users"
+          }
+        },
+        {
+          "name": "Update Account Display Name",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{studentToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Updated Display Name\"\n}" },
+            "url": "{{baseUrl}}/auth/me"
+          }
+        },
+        {
+          "name": "Change Password (Revokes Prior JWTs)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{studentToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"currentPassword\": \"Student@123\",\n  \"newPassword\": \"NewStrongPass456\"\n}" },
+            "url": "{{baseUrl}}/auth/change-password"
+          }
+        },
+        {
+          "name": "Logout (Revokes Active Session)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{studentToken}}" }],
+            "url": "{{baseUrl}}/auth/logout"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Students & Resume Upload",
+      "item": [
+        {
+          "name": "List Students (Officer/Admin)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{officerToken}}" }],
+            "url": "{{baseUrl}}/students?branch=CSE&minCgpa=7.5&sort=-cgpa&page=1&limit=10"
+          }
+        },
+        {
+          "name": "Get My Student Profile",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{studentToken}}" }],
+            "url": "{{baseUrl}}/students/me"
+          }
+        },
+        {
+          "name": "Update My Student Profile",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{studentToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"bio\": \"Updated bio for backend engineering placement cycle.\",\n  \"skills\": [\"Node.js\", \"Express\", \"MongoDB\", \"SQLite\", \"JWT\"]\n}" },
+            "url": "{{baseUrl}}/students/me"
+          }
+        },
+        {
+          "name": "Upload PDF Resume (Multer, max 2MB)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{studentToken}}" }],
+            "body": {
+              "mode": "formdata",
+              "formdata": [{ "key": "resume", "type": "file", "src": "" }]
+            },
+            "url": "{{baseUrl}}/students/me/resume"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Companies & Approvals",
+      "item": [
+        {
+          "name": "Register New Company",
+          "event": [{ "listen": "test", "script": { "exec": ["const res = pm.response.json(); if (res.data?.profile?._id) { pm.collectionVariables.set('companyId', res.data.profile._id); }"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"hr@skyline.demo\",\n  \"password\": \"Company@123\",\n  \"companyName\": \"Skyline Analytics\",\n  \"industry\": \"Data Analytics\",\n  \"location\": \"Bengaluru\",\n  \"hrName\": \"Priya Menon\"\n}"
+            },
+            "url": "{{baseUrl}}/companies/register"
+          }
+        },
+        {
+          "name": "List Companies (Officer)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{officerToken}}" }],
+            "url": "{{baseUrl}}/companies"
+          }
+        },
+        {
+          "name": "Approve Company (Officer)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{officerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"approved\",\n  \"notes\": \"Verified corporate registration details.\"\n}" },
+            "url": "{{baseUrl}}/companies/{{companyId}}/approve"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Jobs, Eligibility & Applications",
+      "item": [
+        {
+          "name": "Browse Jobs (Student with Eligibility)",
+          "event": [{ "listen": "test", "script": { "exec": ["const res = pm.response.json(); if (res.data?.[0]?._id) { pm.collectionVariables.set('jobId', res.data[0]._id); }"] } }],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{studentToken}}" }],
+            "url": "{{baseUrl}}/jobs?sort=-packageLpa&page=1&limit=10"
+          }
+        },
+        {
+          "name": "Create Job Posting (Company)",
+          "event": [{ "listen": "test", "script": { "exec": ["const res = pm.response.json(); if (res.data?._id) { pm.collectionVariables.set('jobId', res.data._id); }"] } }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{companyToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Platform API Developer\",\n  \"description\": \"Build scalable backend services using Node.js, Express, and cloud databases.\",\n  \"location\": \"Bengaluru\",\n  \"workMode\": \"hybrid\",\n  \"jobType\": \"full-time\",\n  \"packageLpa\": 14,\n  \"openings\": 3,\n  \"deadline\": \"2027-06-30\",\n  \"skillsRequired\": [\"Node.js\", \"MongoDB\"],\n  \"eligibility\": {\n    \"minCgpa\": 7.5,\n    \"maxActiveBacklogs\": 0,\n    \"eligibleBranches\": [\"CSE\", \"IT\", \"AIML\"],\n    \"passingYears\": [2027],\n    \"requireVerifiedProfile\": true\n  }\n}"
+            },
+            "url": "{{baseUrl}}/jobs"
+          }
+        },
+        {
+          "name": "Approve Job Posting (Officer)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{officerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"approved\",\n  \"notes\": \"Eligible for final-year campus drive.\"\n}" },
+            "url": "{{baseUrl}}/jobs/{{jobId}}/approve"
+          }
+        },
+        {
+          "name": "Check Job Eligibility (Student)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{studentToken}}" }],
+            "url": "{{baseUrl}}/jobs/{{jobId}}/eligibility"
+          }
+        },
+        {
+          "name": "Apply for Job (Student)",
+          "event": [{ "listen": "test", "script": { "exec": ["const res = pm.response.json(); if (res.data?._id) { pm.collectionVariables.set('applicationId', res.data._id); }"] } }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{studentToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"coverNote\": \"Excited to contribute to your backend engineering team.\"\n}" },
+            "url": "{{baseUrl}}/jobs/{{jobId}}/apply"
+          }
+        },
+        {
+          "name": "My Applications (Student)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{studentToken}}" }],
+            "url": "{{baseUrl}}/applications/my"
+          }
+        },
+        {
+          "name": "Update Application Status (Officer/Company)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{officerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"shortlisted\",\n  \"note\": \"Cleared technical screening round.\"\n}" },
+            "url": "{{baseUrl}}/applications/{{applicationId}}/status"
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. SQLite Placement Drive Register",
+      "item": [
+        {
+          "name": "List Placement Drives (with Activity Count JOIN)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/drives" }
+        },
+        {
+          "name": "Create Drive (SQLite INSERT)",
+          "event": [{ "listen": "test", "script": { "exec": ["const res = pm.response.json(); if (res.data?.id) { pm.collectionVariables.set('driveId', String(res.data.id)); }"] } }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{officerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"company_name\": \"CloudNova Inc\",\n  \"drive_title\": \"CloudNova Campus Drive 2027\",\n  \"drive_date\": \"2027-02-20\",\n  \"location\": \"Seminar Hall B\",\n  \"mode\": \"on-campus\",\n  \"package_lpa\": 11.5,\n  \"eligible_branches\": \"CSE, IT, ECE\",\n  \"min_cgpa\": 7.0,\n  \"max_slots\": 120,\n  \"status\": \"scheduled\"\n}"
+            },
+            "url": "{{baseUrl}}/drives"
+          }
+        },
+        {
+          "name": "Update Drive (SQLite UPDATE)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{officerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"ongoing\",\n  \"notes\": \"Pre-placement talk started.\"\n}" },
+            "url": "{{baseUrl}}/drives/{{driveId}}"
+          }
+        },
+        {
+          "name": "SQLite Activity Logs (LEFT JOIN drives)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{officerToken}}" }],
+            "url": "{{baseUrl}}/drives/activity/logs?limit=25"
+          }
+        },
+        {
+          "name": "Delete Drive (SQLite DELETE)",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{officerToken}}" }],
+            "url": "{{baseUrl}}/drives/{{driveId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Reports & Streamed CSV Export",
+      "item": [
+        {
+          "name": "Placement Summary Report (MongoDB Aggregation)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{officerToken}}" }],
+            "url": "{{baseUrl}}/reports/summary"
+          }
+        },
+        {
+          "name": "Export Selected Candidates CSV (Node.js Stream)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{officerToken}}" }],
+            "url": "{{baseUrl}}/reports/export?status=selected"
+          }
+        }
+      ]
+    }
+  ]
+}

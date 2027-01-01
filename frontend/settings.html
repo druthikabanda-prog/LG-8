@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Account Settings &mdash; CampusPlace</title>
+  <link rel="icon" href="/assets/logo.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&display=swap" />
+  <link rel="stylesheet" href="/css/styles.css" />
+  <link rel="stylesheet" href="/css/dashboard.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-brand">
+        <img src="/assets/logo.svg" alt="Aurora University logo" />
+        <span>
+          <span class="sidebar-brand-name">Aurora University</span>
+          <span class="sidebar-role-tag" id="settings-role-tag">Account</span>
+        </span>
+      </div>
+      <nav class="sidebar-nav" aria-label="Account navigation">
+        <div class="sidebar-section-label">Navigation</div>
+        <a class="nav-item nav-link-anchor" id="back-to-dashboard" href="/login.html">
+          <span data-icon="arrowLeft"></span>
+          <span>Back to Dashboard</span>
+        </a>
+        <div class="nav-item active">
+          <span data-icon="settings"></span>
+          <span>Account Settings</span>
+        </div>
+      </nav>
+      <div class="sidebar-footer">
+        <div class="sidebar-user">
+          <strong id="sidebar-user-name">User</strong>
+          <span id="sidebar-user-email">Loading...</span>
+        </div>
+        <button type="button" id="logout-btn" class="btn btn-outline-light btn-sm" style="width:100%;">Sign Out</button>
+      </div>
+    </aside>
+    <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="mobile-menu-btn" id="mobile-menu-btn" aria-label="Toggle navigation" aria-expanded="false">
+            <span data-icon="menu"></span>
+          </button>
+          <h1 class="topbar-title">Account Settings</h1>
+        </div>
+        <div class="topbar-right" id="settings-status-pill"></div>
+      </header>
+      <main class="content-body" id="content-area">
+        <div class="loading-state"><div class="spinner" aria-hidden="true"></div><span>Loading account settings...</span></div>
+      </main>
+    </div>
+  </div>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/ui.js"></script>
+  <script src="/js/settings.js"></script>
+</body>
+</html>

@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Create an account on the Aurora University College Placement Portal." />
+  <title>Create Account &mdash; College Placement Portal</title>
+  <link rel="icon" href="/assets/logo.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" />
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <main class="auth-campus">
+    <section class="auth-glass-panel wide" aria-labelledby="register-heading">
+      <div class="auth-glass-brand">
+        <img src="/assets/logo.svg" alt="Aurora University logo" />
+        <div class="auth-glass-college">Aurora University</div>
+        <h1 class="auth-glass-title" id="register-heading">Create Account</h1>
+      </div>
+
+      <div class="tabs" role="tablist">
+        <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="student">Student</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="company">Company</button>
+      </div>
+
+      <div id="register-error" class="alert alert-danger hidden" role="alert"></div>
+
+      <!-- Student Registration -->
+      <form id="student-register-form" novalidate>
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="s-name">Full Name *</label>
+            <input id="s-name" class="form-control" required maxlength="60" placeholder="Alphabets and spaces only" autocomplete="name" />
+          </div>
+          <div class="form-group">
+            <label for="s-roll">Roll Number *</label>
+            <input id="s-roll" class="form-control" required maxlength="10" minlength="10" placeholder="10-character roll number" autocomplete="off" />
+          </div>
+          <div class="form-group">
+            <label for="s-email">Gmail Address *</label>
+            <input id="s-email" type="email" class="form-control" required placeholder="name@gmail.com" autocomplete="email" />
+          </div>
+          <div class="form-group">
+            <label for="s-phone">Phone Number</label>
+            <input id="s-phone" type="tel" class="form-control" placeholder="10-digit mobile (+91 optional)" autocomplete="tel" />
+          </div>
+          <div class="form-group">
+            <label for="s-password">Password *</label>
+            <div class="input-password-wrap">
+              <input id="s-password" type="password" class="form-control" required placeholder="Strong password" autocomplete="new-password" />
+              <button type="button" class="pw-toggle" data-toggle-pw="s-password" aria-label="Show password">Show</button>
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="s-confirm">Confirm Password *</label>
+            <div class="input-password-wrap">
+              <input id="s-confirm" type="password" class="form-control" required placeholder="Re-enter password" autocomplete="new-password" />
+              <button type="button" class="pw-toggle" data-toggle-pw="s-confirm" aria-label="Show password">Show</button>
+            </div>
+          </div>
+          <div class="form-group full" style="margin-top:-0.35rem;margin-bottom:0.85rem;">
+            <ul class="pw-checklist" id="s-pw-checklist" aria-live="polite">
+              <li data-rule="length">At least 8 characters</li>
+              <li data-rule="upper">One uppercase letter</li>
+              <li data-rule="lower">One lowercase letter</li>
+              <li data-rule="number">One numeric digit</li>
+              <li data-rule="special">One special character</li>
+            </ul>
+          </div>
+          <div class="form-group">
+            <label for="s-branch">Branch *</label>
+            <select id="s-branch" class="form-control" required>
+              <option value="">Select branch</option>
+              <option value="CSE">CSE</option>
+              <option value="IT">IT</option>
+              <option value="ECE">ECE</option>
+              <option value="EEE">EEE</option>
+              <option value="MECH">MECH</option>
+              <option value="CIVIL">CIVIL</option>
+              <option value="AIML">AIML</option>
+              <option value="DS">DS</option>
+              <option value="CHEM">CHEM</option>
+              <option value="OTHER">OTHER</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="s-cgpa">CGPA (0&ndash;10) *</label>
+            <input id="s-cgpa" type="text" inputmode="decimal" class="form-control" required placeholder="e.g., 8.50" />
+          </div>
+          <div class="form-group">
+            <label for="s-year">Passing Year *</label>
+            <select id="s-year" class="form-control" required>
+              <option value="">Select passing year</option>
+              <option value="2024">2024</option>
+              <option value="2025">2025</option>
+              <option value="2026">2026</option>
+              <option value="2027" selected>2027</option>
+              <option value="2028">2028</option>
+              <option value="2029">2029</option>
+              <option value="2030">2030</option>
+              <option value="2031">2031</option>
+              <option value="2032">2032</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="s-backlogs">Active Backlogs</label>
+            <input id="s-backlogs" type="text" inputmode="numeric" class="form-control" value="0" placeholder="0" />
+          </div>
+          <div class="form-group full">
+            <label for="s-skills">Skills (comma separated)</label>
+            <input id="s-skills" class="form-control" placeholder="C++, C#, Node.js, React.js" />
+          </div>
+        </div>
+        <button type="submit" id="s-submit" class="btn btn-auth-submit">Register</button>
+      </form>
+
+      <!-- Company Registration -->
+      <form id="company-register-form" class="hidden" novalidate>
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="c-company">Company Name *</label>
+            <input id="c-company" class="form-control" required placeholder="Registered company name" />
+          </div>
+          <div class="form-group">
+            <label for="c-industry">Industry *</label>
+            <input id="c-industry" class="form-control" required placeholder="e.g., Software" />
+          </div>
+          <div class="form-group">
+            <label for="c-email">Official Gmail *</label>
+            <input id="c-email" type="email" class="form-control" required placeholder="company@gmail.com" autocomplete="email" />
+          </div>
+          <div class="form-group">
+            <label for="c-location">Location *</label>
+            <input id="c-location" class="form-control" required placeholder="City" />
+          </div>
+          <div class="form-group">
+            <label for="c-password">Password *</label>
+            <div class="input-password-wrap">
+              <input id="c-password" type="password" class="form-control" required placeholder="Strong password" autocomplete="new-password" />
+              <button type="button" class="pw-toggle" data-toggle-pw="c-password" aria-label="Show password">Show</button>
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="c-confirm">Confirm Password *</label>
+            <div class="input-password-wrap">
+              <input id="c-confirm" type="password" class="form-control" required placeholder="Re-enter password" autocomplete="new-password" />
+              <button type="button" class="pw-toggle" data-toggle-pw="c-confirm" aria-label="Show password">Show</button>
+            </div>
+          </div>
+          <div class="form-group full" style="margin-top:-0.35rem;margin-bottom:0.85rem;">
+            <ul class="pw-checklist" id="c-pw-checklist" aria-live="polite">
+              <li data-rule="length">At least 8 characters</li>
+              <li data-rule="upper">One uppercase letter</li>
+              <li data-rule="lower">One lowercase letter</li>
+              <li data-rule="number">One numeric digit</li>
+              <li data-rule="special">One special character</li>
+            </ul>
+          </div>
+          <div class="form-group">
+            <label for="c-hr">Recruiter Name</label>
+            <input id="c-hr" class="form-control" placeholder="Alphabets and spaces only" />
+          </div>
+          <div class="form-group">
+            <label for="c-phone">Phone Number</label>
+            <input id="c-phone" type="tel" class="form-control" placeholder="10-digit mobile (+91 optional)" />
+          </div>
+          <div class="form-group full">
+            <label for="c-website">Website (http:// or https://)</label>
+            <input id="c-website" type="url" class="form-control" placeholder="https://company.com" />
+          </div>
+          <div class="form-group full">
+            <label for="c-desc">Overview</label>
+            <textarea id="c-desc" class="form-control" placeholder="Company overview"></textarea>
+          </div>
+        </div>
+        <button type="submit" id="c-submit" class="btn btn-auth-submit">Register Company</button>
+      </form>
+
+      <div class="auth-glass-footer">
+        <a href="/login.html">Sign In</a>
+      </div>
+    </section>
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/ui.js"></script>
+  <script src="/js/register.js"></script>
+</body>
+</html>

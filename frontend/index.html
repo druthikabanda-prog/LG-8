@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Aurora University College Placement Portal." />
+  <title>Aurora University &mdash; Campus Placements</title>
+  <link rel="icon" href="/assets/logo.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" />
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container navbar">
+      <a href="/index.html" class="brand">
+        <img src="/assets/logo.svg" alt="Aurora University logo" />
+        <span>
+          <span class="brand-name">Aurora University</span>
+          <span class="brand-sub">Placement Portal</span>
+        </span>
+      </a>
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="#roles">Portals</a>
+        <a href="#drives">Drives</a>
+        <a href="#opportunities">Opportunities</a>
+      </nav>
+      <div class="nav-actions" id="nav-auth-actions">
+        <a href="/login.html" class="btn btn-outline btn-sm">Sign In</a>
+        <a href="/register.html" class="btn btn-primary btn-sm">Register</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <span class="eyebrow eyebrow-light">AURORA UNIVERSITY PLACEMENTS</span>
+          <h1>Your Gateway to Campus Placements.</h1>
+          <div class="gold-rule"></div>
+          <p class="hero-lead">
+            Connecting students, recruiters, and placement officers in one place—from eligibility checks to final offers.
+          </p>
+          <div class="hero-actions">
+            <a href="/register.html" class="btn btn-primary btn-lg">Student Registration</a>
+            <a href="/register.html?tab=company" class="btn btn-outline-light btn-lg">Recruiter Registration</a>
+            <a href="/login.html" class="btn btn-outline-light btn-lg">Sign In</a>
+          </div>
+        </div>
+
+        <aside class="hero-ledger" aria-label="Live placement statistics">
+          <div class="hero-ledger-head">
+            <span>Placement Statistics</span>
+            <span>Current Cycle</span>
+          </div>
+          <div class="hero-stat-grid">
+            <div class="hero-stat">
+              <div class="hero-stat-value" id="stat-students">&mdash;</div>
+              <div class="hero-stat-label">Registered Students</div>
+            </div>
+            <div class="hero-stat">
+              <div class="hero-stat-value" id="stat-companies">&mdash;</div>
+              <div class="hero-stat-label">Approved Companies</div>
+            </div>
+            <div class="hero-stat">
+              <div class="hero-stat-value" id="stat-jobs">&mdash;</div>
+              <div class="hero-stat-label">Open Positions</div>
+            </div>
+            <div class="hero-stat">
+              <div class="hero-stat-value" id="stat-highest">&mdash;</div>
+              <div class="hero-stat-label">Highest Package</div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section class="section section-secondary" id="roles">
+      <div class="container">
+        <div class="section-header">
+          <span class="eyebrow">Portals</span>
+          <h2>Role-Based Workspaces</h2>
+        </div>
+        <div class="editorial-grid-4">
+          <article class="editorial-cell">
+            <div class="cell-num">01</div>
+            <h3>Administrator</h3>
+            <p>User and officer provisioning, account status control, system statistics, and reports.</p>
+          </article>
+          <article class="editorial-cell">
+            <div class="cell-num">02</div>
+            <h3>Placement Officer</h3>
+            <p>Student verification, company and job approvals, drive scheduling, and exports.</p>
+          </article>
+          <article class="editorial-cell">
+            <div class="cell-num">03</div>
+            <h3>Company</h3>
+            <p>Company profile, job creation with eligibility criteria, and applicant review.</p>
+          </article>
+          <article class="editorial-cell">
+            <div class="cell-num">04</div>
+            <h3>Student</h3>
+            <p>Academic profile, resume upload, eligibility checking, and application tracking.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="drives">
+      <div class="container">
+        <div class="section-header">
+          <span class="eyebrow">Schedule</span>
+          <h2>Upcoming Placement Drives</h2>
+        </div>
+        <div id="public-drives-list" class="card-grid-3">
+          <div class="loading-state" style="grid-column:1/-1;"><div class="spinner" aria-hidden="true"></div><span>Loading drive schedule...</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-surface" id="opportunities">
+      <div class="container">
+        <div class="section-header">
+          <span class="eyebrow">Openings</span>
+          <h2>Approved Job Opportunities</h2>
+        </div>
+        <div id="public-jobs-list" class="card-grid-3">
+          <div class="loading-state" style="grid-column:1/-1;"><div class="spinner" aria-hidden="true"></div><span>Loading approved openings...</span></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div><span class="footer-brand">Aurora University</span>College Placement Portal</div>
+      <div>&copy; Aurora University</div>
+    </div>
+  </footer>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/ui.js"></script>
+  <script src="/js/landing.js"></script>
+</body>
+</html>

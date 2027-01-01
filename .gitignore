@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+
+# Environment variables
+.env
+*.env.local
+
+# Uploaded files & runtime databases
+backend/uploads/resumes/*
+!backend/uploads/resumes/.gitkeep
+backend/sqlite/*.sqlite
+backend/sqlite/*.sqlite-journal
+backend/sqlite/*.sqlite-wal
+backend/sqlite/*.sqlite-shm
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db
