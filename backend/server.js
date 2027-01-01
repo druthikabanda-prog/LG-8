@@ -78,6 +78,38 @@ function createApp() {
   // Rate limiting on API routes
   app.use('/api', apiLimiter);
 
+  // On Vercel serverless, lazily initialize SQLite (/tmp) and MongoDB Atlas before handling /api requests
+  if (process.env.VERCEL) {
+    let vercelInitPromise = null;
+    app.use('/api', async (_req, res, next) => {
+      if (getMongoStatus().connected && getSQLiteStatus().connected) {
+        return next();
+      }
+      try {
+        if (!vercelInitPromise) {
+          vercelInitPromise = (async () => {
+            await initSQLite();
+            if (!process.env.MONGODB_URI) {
+              throw new Error('MONGODB_URI environment variable is not set in Vercel Project Settings.');
+            }
+            await connectMongoDB();
+          })().finally(() => {
+            vercelInitPromise = null;
+          });
+        }
+        await vercelInitPromise;
+        return next();
+      } catch (err) {
+        console.error('[Vercel] DB init failed:', err.message);
+        return res.status(503).json({
+          success: false,
+          message: `Backend database unavailable: ${err.message}`,
+          hint: 'Set MONGODB_URI and JWT_SECRET in Vercel Project Settings -> Environment Variables and allow 0.0.0.0/0 in MongoDB Atlas Network Access.',
+        });
+      }
+    });
+  }
+
   // Health endpoint showing status of both MongoDB & SQLite
   app.get('/api/health', (_req, res) => {
     const mongo = getMongoStatus();
