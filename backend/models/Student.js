@@ -178,6 +178,12 @@ const studentSchema = new mongoose.Schema(
       default: false,
       index: true,
     },
+    verificationStatus: {
+      type: String,
+      enum: ['pending', 'verified', 'rejected'],
+      default: 'pending',
+      index: true,
+    },
     verificationNotes: {
       type: String,
       trim: true,
@@ -210,6 +216,15 @@ const studentSchema = new mongoose.Schema(
         } else {
           ret.hasResume = false;
           ret.resume = null;
+        }
+        // Keep verificationStatus and isVerified strictly synchronized for older/newer records
+        if (ret.isVerified) {
+          ret.verificationStatus = 'verified';
+        } else if (ret.verificationStatus === 'rejected') {
+          ret.isVerified = false;
+        } else {
+          ret.verificationStatus = 'pending';
+          ret.isVerified = false;
         }
         delete ret.__v;
         return ret;

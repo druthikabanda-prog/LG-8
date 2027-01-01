@@ -14,9 +14,10 @@
     const res = await window.API.request('/students/me');
     studentProfile = res.data;
     if (verifyPill) {
+      const vs = studentProfile.verificationStatus || (studentProfile.isVerified ? 'verified' : 'pending');
       verifyPill.innerHTML = window.UI.statusBadge(
-        studentProfile.isVerified ? 'verified' : 'unverified',
-        studentProfile.isVerified ? 'VERIFIED' : 'PENDING VERIFICATION'
+        vs,
+        vs === 'verified' ? 'VERIFIED' : vs === 'rejected' ? 'REJECTED' : 'PENDING VERIFICATION'
       );
     }
     if (studentProfile.user) {
@@ -90,7 +91,9 @@
 
       content.innerHTML = `
         ${!s.isVerified
-          ? `<div class="alert alert-warning"><strong>Verification Pending:</strong> Your academic profile awaits verification by the Placement Officer before you can apply to openings requiring verified profiles.</div>`
+          ? s.verificationStatus === 'rejected'
+            ? `<div class="alert alert-danger"><strong>Verification Rejected:</strong> Your academic profile verification was rejected.${s.verificationNotes ? ` Reason: ${window.UI.esc(s.verificationNotes)}` : ' Update your details in Profile &amp; Resume for re-review.'}</div>`
+            : `<div class="alert alert-warning"><strong>Verification Pending:</strong> Your academic profile awaits verification by the Placement Officer before you can apply to openings requiring verified profiles.</div>`
           : ''}
         <div class="kpi-grid">
           <div class="kpi-card">
@@ -487,7 +490,7 @@
       content.innerHTML = `
         <div class="chart-grid" style="grid-template-columns:1.35fr 0.85fr;">
           <section class="panel">
-            <div class="panel-header"><h2>Academic &amp; Personal Profile</h2>${window.UI.statusBadge(s.isVerified ? 'verified' : 'unverified')}</div>
+            <div class="panel-header"><h2>Academic &amp; Personal Profile</h2>${window.UI.statusBadge(s.verificationStatus || (s.isVerified ? 'verified' : 'pending'))}</div>
             <div class="panel-body">
               <div class="alert alert-info" style="font-size:0.82rem;">Modifying roll number, branch, CGPA, passing year, or active backlogs resets verification status for Placement Officer re-review.</div>
               <form id="st-profile-form">

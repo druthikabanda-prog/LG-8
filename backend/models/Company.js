@@ -85,6 +85,13 @@ const companySchema = new mongoose.Schema(
     timestamps: true,
     toJSON: {
       transform(_doc, ret) {
+        if (ret.approvalStatus === 'approved' || ret.isApproved === true) {
+          ret.approvalStatus = ret.approvalStatus === 'rejected' ? 'rejected' : 'approved';
+          ret.isApproved = ret.approvalStatus === 'approved';
+        } else {
+          ret.isApproved = false;
+          ret.approvalStatus = ret.approvalStatus === 'rejected' ? 'rejected' : 'pending';
+        }
         delete ret.__v;
         return ret;
       },

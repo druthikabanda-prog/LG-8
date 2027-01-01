@@ -116,8 +116,9 @@ const updateMyProfile = asyncHandler(async (req, res) => {
       .filter((item) => item.role || item.company || item.duration || item.description);
   }
 
-  if (academicChanged && student.isVerified) {
+  if (academicChanged && (student.isVerified || student.verificationStatus === 'rejected')) {
     student.isVerified = false;
+    student.verificationStatus = 'pending';
     student.verifiedAt = null;
     student.verifiedBy = null;
     student.verificationNotes = 'Academic details updated by student; awaiting re-verification.';
@@ -181,7 +182,20 @@ const listStudents = asyncHandler(async (req, res) => {
     const min = Number.parseFloat(req.query.minCgpa);
     if (!Number.isNaN(min)) filter.cgpa = { $gte: min };
   }
-  if (req.query.isVerified === 'true' || req.query.isVerified === 'false') {
+  if (req.query.verificationStatus) {
+    const vs = String(req.query.verificationStatus).toLowerCase().trim();
+    if (vs === 'verified') {
+      filter.isVerified = true;
+    } else if (vs === 'rejected') {
+      filter.isVerified = false;
+      filter.verificationStatus = 'rejected';
+    } else if (vs === 'pending') {
+      filter.isVerified = false;
+      filter.verificationStatus = { $ne: 'rejected' };
+    } else if (vs === 'unverified') {
+      filter.isVerified = false;
+    }
+  } else if (req.query.isVerified === 'true' || req.query.isVerified === 'false') {
     filter.isVerified = req.query.isVerified === 'true';
   }
   if (req.query.search && req.query.search.trim()) {
@@ -257,14 +271,24 @@ const getStudentById = asyncHandler(async (req, res) => {
  */
 const verifyStudent = asyncHandler(async (req, res) => {
   const { id } = req.params;
-  const { isVerified, notes = '' } = req.body;
+  const { isVerified, verificationStatus, notes = '' } = req.body;
 
   const student = await Student.findById(id).populate('user', 'name email');
   if (!student) {
     throw new AppError('Student not found.', 404);
   }
 
-  student.isVerified = Boolean(isVerified);
+  let nextStatus;
+  if (verificationStatus && ['pending', 'verified', 'rejected'].includes(verificationStatus)) {
+    nextStatus = verificationStatus;
+  } else if (typeof isVerified === 'boolean') {
+    nextStatus = isVerified ? 'verified' : 'pending';
+  } else {
+    throw new AppError('Provide either verificationStatus ("verified", "rejected", "pending") or isVerified boolean.', 400);
+  }
+
+  student.verificationStatus = nextStatus;
+  student.isVerified = nextStatus === 'verified';
   student.verificationNotes = String(notes || '').trim();
   student.verifiedBy = req.user._id;
   student.verifiedAt = new Date();
@@ -272,28 +296,36 @@ const verifyStudent = asyncHandler(async (req, res) => {
 
   await createNotification({
     userId: student.user?._id,
-    title: student.isVerified ? 'Academic Profile Verified' : 'Profile Verification Update',
-    message: student.isVerified
-      ? 'Your academic profile has been verified by the Placement Officer. You can now apply for eligible job openings.'
-      : `Your academic profile is currently marked unverified.${student.verificationNotes ? ` Note: ${student.verificationNotes}` : ''}`,
-    type: student.isVerified ? 'success' : 'warning',
+    title:
+      nextStatus === 'verified'
+        ? 'Academic Profile Verified'
+        : nextStatus === 'rejected'
+          ? 'Academic Profile Rejected'
+          : 'Profile Verification Pending',
+    message:
+      nextStatus === 'verified'
+        ? 'Your academic profile has been verified by the Placement Officer. You can now apply for eligible job openings.'
+        : nextStatus === 'rejected'
+          ? `Your academic profile verification was rejected.${student.verificationNotes ? ` Reason: ${student.verificationNotes}` : ' Please update your details and await re-review.'}`
+          : `Your academic profile is currently pending verification.${student.verificationNotes ? ` Note: ${student.verificationNotes}` : ''}`,
+    type: nextStatus === 'verified' ? 'success' : nextStatus === 'rejected' ? 'danger' : 'warning',
     entityType: 'Student',
     entityId: student._id,
   });
 
   await logActivity({
     actor: req.user,
-    actionType: student.isVerified ? 'STUDENT_VERIFIED' : 'STUDENT_UNVERIFIED',
+    actionType: `STUDENT_${nextStatus.toUpperCase()}`,
     entityType: 'Student',
     entityId: student._id,
-    description: `Student ${student.rollNumber} (${student.user?.name || 'Unknown'}) marked as ${student.isVerified ? 'VERIFIED' : 'UNVERIFIED'}`,
+    description: `Student ${student.rollNumber} (${student.user?.name || 'Unknown'}) marked as ${nextStatus.toUpperCase()}`,
     metadata: { notes: student.verificationNotes },
   });
 
   return sendSuccess(
     res,
     200,
-    `Student profile ${student.isVerified ? 'verified' : 'marked unverified'} successfully.`,
+    `Student profile marked ${nextStatus} successfully.`,
     student.toJSON()
   );
 });

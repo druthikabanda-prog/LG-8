@@ -113,7 +113,8 @@ router.patch(
   authorize(ROLES.ADMIN, ROLES.OFFICER),
   [
     param('id').isMongoId().withMessage('Invalid student ID.'),
-    body('isVerified').isBoolean().withMessage('isVerified must be a boolean.'),
+    body('isVerified').optional().isBoolean().withMessage('isVerified must be a boolean.'),
+    body('verificationStatus').optional().isIn(['pending', 'verified', 'rejected']).withMessage('verificationStatus must be pending, verified, or rejected.'),
     body('notes').optional().trim().isLength({ max: 400 }),
   ],
   handleValidation,

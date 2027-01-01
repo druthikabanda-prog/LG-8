@@ -56,7 +56,17 @@
       const res = await window.API.request('/admin/stats');
       const { overview, statusBreakdown, branchWise, companyWise, roleBreakdown } = res.data;
 
+      const pendingStudents = Math.max(0, (overview.totalStudents || 0) - (overview.verifiedStudents || 0));
       content.innerHTML = `
+        ${pendingStudents > 0 || (overview.pendingCompanies || 0) > 0
+          ? `<div class="alert alert-warning" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem;">
+              <div><strong>Pending Verification Requests:</strong> ${pendingStudents} unverified student(s) &middot; ${overview.pendingCompanies || 0} pending company registration(s).</div>
+              <div style="display:flex;gap:0.5rem;">
+                ${pendingStudents > 0 ? `<button type="button" class="btn btn-outline btn-sm" id="ad-jump-st">Review Students</button>` : ''}
+                ${(overview.pendingCompanies || 0) > 0 ? `<button type="button" class="btn btn-outline btn-sm" id="ad-jump-co">Review Companies</button>` : ''}
+              </div>
+            </div>`
+          : ''}
         <div class="kpi-grid">
           <div class="kpi-card">
             <div class="kpi-label">Registered Students</div>
@@ -168,6 +178,10 @@
 
       window.UI.renderBranchBarChart(document.getElementById('admin-branch-chart'), branchWise);
       window.UI.renderStatusDonut(document.getElementById('admin-donut-chart'), statusBreakdown);
+      const jumpSt = document.getElementById('ad-jump-st');
+      if (jumpSt) jumpSt.addEventListener('click', () => { navButtons.forEach((b) => b.classList.toggle('active', b.dataset.section === 'students')); pageTitle.textContent = titles.students; renderStudents(1, '', '', 'pending'); });
+      const jumpCo = document.getElementById('ad-jump-co');
+      if (jumpCo) jumpCo.addEventListener('click', () => { navButtons.forEach((b) => b.classList.toggle('active', b.dataset.section === 'companies')); pageTitle.textContent = titles.companies; renderCompanies(1, '', 'pending'); });
     } catch (err) {
       content.innerHTML = `<div class="alert alert-danger">${window.UI.esc(err.message)}</div>`;
     }
@@ -319,7 +333,103 @@
     });
   }
 
-  async function renderStudents(page = 1, search = '', branch = '', isVerified = '') {
+  function companyStatusLabel(st) {
+    if (st === 'approved') return 'Verified';
+    if (st === 'rejected') return 'Rejected';
+    return 'Pending';
+  }
+
+  function openVerifyNoteModal({ title, description, confirmLabel, danger = false, onSubmit }) {
+    window.UI.openModal({
+      title,
+      size: 'sm',
+      bodyHtml: `
+        <p style="margin:0 0 1rem;color:var(--text-secondary);font-size:0.88rem;">${window.UI.esc(description)}</p>
+        <form id="ad-note-form">
+          <div class="form-group">
+            <label for="ad-action-note">Review Note (optional)</label>
+            <textarea id="ad-action-note" class="form-control" placeholder="Add context for the audit log and applicant..."></textarea>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:0.6rem;">
+            <button type="button" class="btn btn-outline btn-sm" id="ad-note-cancel">Cancel</button>
+            <button type="submit" class="btn ${danger ? 'btn-danger-solid' : 'btn-primary'} btn-sm">${window.UI.esc(confirmLabel)}</button>
+          </div>
+        </form>
+      `,
+      onMount(bd) {
+        bd.querySelector('#ad-note-cancel').addEventListener('click', window.UI.closeModal);
+        bd.querySelector('#ad-note-form').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const btn = e.target.querySelector('button[type="submit"]');
+          btn.disabled = true;
+          try {
+            const notes = bd.querySelector('#ad-action-note').value.trim();
+            await onSubmit(notes);
+            window.UI.closeModal();
+          } catch (err) {
+            btn.disabled = false;
+            window.UI.toast(err.message, 'error');
+          }
+        });
+      },
+    });
+  }
+
+  function openStudentDetailsModal(s) {
+    const interns = Array.isArray(s.internships) ? s.internships : [];
+    window.UI.openModal({
+      title: `${s.user?.name || 'Student'} — ${s.rollNumber}`,
+      bodyHtml: `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;margin-bottom:1rem;flex-wrap:wrap;">
+          <div>
+            <div class="cell-strong">${window.UI.esc(s.branch)} &middot; Batch ${s.passingYear}</div>
+            <div class="cell-sub">${window.UI.esc(s.user?.email || '')}${s.phone ? ` &middot; ${window.UI.esc(s.phone)}` : ''}</div>
+          </div>
+          ${window.UI.statusBadge(s.verificationStatus || (s.isVerified ? 'verified' : 'pending'))}
+        </div>
+        <div class="kpi-grid" style="grid-template-columns:repeat(3,1fr);margin-bottom:1rem;">
+          <div class="kpi-card" style="padding:0.85rem;"><div class="kpi-label">CGPA</div><div class="kpi-value" style="font-size:1.35rem;">${Number(s.cgpa).toFixed(2)}</div></div>
+          <div class="kpi-card" style="padding:0.85rem;"><div class="kpi-label">Backlogs</div><div class="kpi-value" style="font-size:1.35rem;">${s.activeBacklogs ?? 0}</div></div>
+          <div class="kpi-card" style="padding:0.85rem;"><div class="kpi-label">Profile</div><div class="kpi-value" style="font-size:1.35rem;">${s.profileCompletion ?? 0}%</div></div>
+        </div>
+        ${s.collegeName ? `<p style="margin:0 0 0.45rem;font-size:0.86rem;"><strong>College:</strong> ${window.UI.esc(s.collegeName)}</p>` : ''}
+        ${s.class12School ? `<p style="margin:0 0 0.45rem;font-size:0.86rem;"><strong>Class XII:</strong> ${window.UI.esc(s.class12School)} ${s.class12Board ? `(${window.UI.esc(s.class12Board)})` : ''} ${s.class12Score ? `&middot; ${window.UI.esc(s.class12Score)}` : ''}</p>` : ''}
+        ${s.class10School ? `<p style="margin:0 0 0.45rem;font-size:0.86rem;"><strong>Class X:</strong> ${window.UI.esc(s.class10School)} ${s.class10Board ? `(${window.UI.esc(s.class10Board)})` : ''} ${s.class10Score ? `&middot; ${window.UI.esc(s.class10Score)}` : ''}</p>` : ''}
+        ${(s.skills || []).length ? `<div class="chip-list" style="margin:0.75rem 0;">${s.skills.map((sk) => `<span class="chip">${window.UI.esc(sk)}</span>`).join('')}</div>` : ''}
+        ${interns.length ? `<div style="margin-top:0.75rem;"><div class="kpi-label">Internships</div>${interns.map((i) => `<div class="cell-sub" style="margin-top:0.25rem;"><strong>${window.UI.esc(i.role)}</strong> — ${window.UI.esc(i.company)} ${i.duration ? `(${window.UI.esc(i.duration)})` : ''}</div>`).join('')}</div>` : ''}
+        ${s.verificationNotes ? `<div class="alert alert-info" style="margin-top:0.85rem;font-size:0.83rem;"><strong>Verification Note:</strong> ${window.UI.esc(s.verificationNotes)}</div>` : ''}
+      `,
+      footerHtml: `<button type="button" class="btn btn-outline btn-sm" id="st-det-close">Close</button>${s.hasResume ? `<button type="button" class="btn btn-primary btn-sm" id="st-det-dl">Download Resume PDF</button>` : ''}`,
+      onMount(bd) {
+        bd.querySelector('#st-det-close').addEventListener('click', window.UI.closeModal);
+        const dl = bd.querySelector('#st-det-dl');
+        if (dl) dl.addEventListener('click', () => window.API.downloadFile(`/students/${s._id}/resume`, `${s.rollNumber}_resume.pdf`).catch((e) => window.UI.toast(e.message, 'error')));
+      },
+    });
+  }
+
+  function openCompanyDetailsModal(c) {
+    window.UI.openModal({
+      title: c.companyName,
+      bodyHtml: `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;margin-bottom:1rem;flex-wrap:wrap;">
+          <div>
+            <div class="cell-strong">${window.UI.esc(c.industry)} &middot; ${window.UI.esc(c.location)}</div>
+            <div class="cell-sub">${window.UI.esc(c.user?.email || '')}</div>
+          </div>
+          ${window.UI.statusBadge(c.approvalStatus, companyStatusLabel(c.approvalStatus))}
+        </div>
+        <p style="margin:0 0 0.5rem;font-size:0.86rem;"><strong>HR Contact:</strong> ${window.UI.esc(c.hrName || c.user?.name || '—')} ${c.hrPhone ? `&middot; ${window.UI.esc(c.hrPhone)}` : ''}</p>
+        ${c.website ? `<p style="margin:0 0 0.5rem;font-size:0.86rem;"><strong>Website:</strong> <a class="btn-link" href="${window.UI.esc(c.website)}" target="_blank" rel="noopener noreferrer">${window.UI.esc(c.website)}</a></p>` : ''}
+        ${c.description ? `<p style="margin:0.65rem 0;font-size:0.88rem;color:var(--text-secondary);line-height:1.6;">${window.UI.esc(c.description)}</p>` : ''}
+        ${c.approvalNotes ? `<div class="alert alert-info" style="font-size:0.83rem;"><strong>Review Note:</strong> ${window.UI.esc(c.approvalNotes)}</div>` : ''}
+      `,
+      footerHtml: `<button type="button" class="btn btn-outline btn-sm" id="co-det-close">Close</button>`,
+      onMount(bd) { bd.querySelector('#co-det-close').addEventListener('click', window.UI.closeModal); },
+    });
+  }
+
+  async function renderStudents(page = 1, search = '', branch = '', verificationStatus = '') {
     content.innerHTML = `
       <section class="panel">
         <div class="panel-header"><h2>Registered Students</h2></div>
@@ -334,8 +444,10 @@
             </select>
             <select id="st-ver" class="form-control" aria-label="Filter by verification">
               <option value="">All Verification States</option>
-              <option value="false" ${isVerified === 'false' ? 'selected' : ''}>Unverified</option>
-              <option value="true" ${isVerified === 'true' ? 'selected' : ''}>Verified</option>
+              <option value="pending" ${verificationStatus === 'pending' ? 'selected' : ''}>Pending</option>
+              <option value="unverified" ${verificationStatus === 'unverified' ? 'selected' : ''}>Unverified</option>
+              <option value="verified" ${verificationStatus === 'verified' ? 'selected' : ''}>Verified</option>
+              <option value="rejected" ${verificationStatus === 'rejected' ? 'selected' : ''}>Rejected</option>
             </select>
             <button type="button" class="btn btn-outline btn-sm" id="st-apply">Filter</button>
           </div>
@@ -355,10 +467,10 @@
     });
 
     try {
-      const qs = new URLSearchParams({ page, limit: 15, sort: '-cgpa' });
+      const qs = new URLSearchParams({ page, limit: 15, sort: 'isVerified,-cgpa' });
       if (search) qs.set('search', search);
       if (branch) qs.set('branch', branch);
-      if (isVerified) qs.set('isVerified', isVerified);
+      if (verificationStatus) qs.set('verificationStatus', verificationStatus);
       const res = await window.API.request(`/students?${qs}`);
       const students = res.data || [];
       const wrap = document.getElementById('st-wrap');
@@ -376,50 +488,65 @@
             <thead><tr><th>Roll No</th><th>Student</th><th>Branch / Year</th><th class="text-right">CGPA</th><th class="text-right">Backlogs</th><th>Verification</th><th>Resume</th><th>Action</th></tr></thead>
             <tbody>
               ${students
-                .map(
-                  (s) => `<tr>
+                .map((s) => {
+                  const vs = s.verificationStatus || (s.isVerified ? 'verified' : 'pending');
+                  return `<tr>
                     <td class="cell-strong tabular">${window.UI.esc(s.rollNumber)}</td>
                     <td><div class="cell-strong">${window.UI.esc(s.user?.name || '—')}</div><div class="cell-sub">${window.UI.esc(s.user?.email || '')}</div></td>
                     <td class="tabular">${window.UI.esc(s.branch)} (${s.passingYear})</td>
                     <td class="text-right tabular cell-strong">${Number(s.cgpa).toFixed(2)}</td>
                     <td class="text-right tabular">${s.activeBacklogs}</td>
-                    <td>${window.UI.statusBadge(s.isVerified ? 'verified' : 'unverified')}</td>
+                    <td>${window.UI.statusBadge(vs)}</td>
                     <td>${s.hasResume ? `<button type="button" class="btn btn-sm btn-outline" data-dl-resume="${s._id}" data-roll="${window.UI.esc(s.rollNumber)}">PDF</button>` : '<span class="cell-sub">None</span>'}</td>
                     <td>
-                      <button type="button" class="btn btn-sm ${s.isVerified ? 'btn-outline' : 'btn-success'}" data-ver-id="${s._id}" data-next="${!s.isVerified}">
-                        ${s.isVerified ? 'Unverify' : 'Verify'}
-                      </button>
+                      <div class="table-actions">
+                        <button type="button" class="btn btn-sm btn-outline" data-st-det="${s._id}">Details</button>
+                        ${vs !== 'verified' ? `<button type="button" class="btn btn-sm btn-success" data-ver-id="${s._id}" data-roll="${window.UI.esc(s.rollNumber)}" data-status="verified">Verify</button>` : ''}
+                        ${vs !== 'rejected' ? `<button type="button" class="btn btn-sm btn-danger" data-ver-id="${s._id}" data-roll="${window.UI.esc(s.rollNumber)}" data-status="rejected">Reject</button>` : ''}
+                      </div>
                     </td>
-                  </tr>`
-                )
+                  </tr>`;
+                })
                 .join('')}
             </tbody>
           </table>
         </div>
       `;
 
+      wrap.querySelectorAll('button[data-st-det]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const found = students.find((x) => x._id === btn.dataset.stDet);
+          if (found) openStudentDetailsModal(found);
+        });
+      });
       wrap.querySelectorAll('button[data-dl-resume]').forEach((btn) => {
         btn.addEventListener('click', () =>
           window.API.downloadFile(`/students/${btn.dataset.dlResume}/resume`, `${btn.dataset.roll}_resume.pdf`).catch((e) => window.UI.toast(e.message, 'error'))
         );
       });
       wrap.querySelectorAll('button[data-ver-id]').forEach((btn) => {
-        btn.addEventListener('click', async () => {
-          const next = btn.dataset.next === 'true';
-          try {
-            await window.API.request(`/students/${btn.dataset.verId}/verify`, {
-              method: 'PATCH',
-              body: { isVerified: next, notes: next ? 'Verified by Administrator.' : 'Marked unverified by Administrator.' },
-            });
-            window.UI.toast(`Student marked ${next ? 'verified' : 'unverified'}.`, 'success');
-            renderStudents(page, search, branch, isVerified);
-          } catch (err) {
-            window.UI.toast(err.message, 'error');
-          }
+        btn.addEventListener('click', () => {
+          const nextStatus = btn.dataset.status;
+          openVerifyNoteModal({
+            title: nextStatus === 'verified' ? `Verify ${btn.dataset.roll}` : `Reject ${btn.dataset.roll}`,
+            description: nextStatus === 'verified'
+              ? 'Confirm that this student’s academic profile is verified and eligible to apply for jobs.'
+              : 'Rejecting verification prevents this student from applying to openings requiring verified profiles.',
+            confirmLabel: nextStatus === 'verified' ? 'Verify Student' : 'Reject Student',
+            danger: nextStatus === 'rejected',
+            onSubmit: async (notes) => {
+              await window.API.request(`/students/${btn.dataset.verId}/verify`, {
+                method: 'PATCH',
+                body: { verificationStatus: nextStatus, isVerified: nextStatus === 'verified', notes: notes || `Marked ${nextStatus} by Administrator.` },
+              });
+              window.UI.toast(`Student marked ${nextStatus}.`, 'success');
+              renderStudents(page, search, branch, verificationStatus);
+            },
+          });
         });
       });
 
-      window.UI.renderPagination(pager, res.meta, (p) => renderStudents(p, search, branch, isVerified));
+      window.UI.renderPagination(pager, res.meta, (p) => renderStudents(p, search, branch, verificationStatus));
     } catch (err) {
       document.getElementById('st-wrap').innerHTML = `<div class="alert alert-danger">${window.UI.esc(err.message)}</div>`;
     }
@@ -435,7 +562,7 @@
             <select id="co-status" class="form-control" aria-label="Filter by approval status">
               <option value="">All Statuses</option>
               <option value="pending" ${status === 'pending' ? 'selected' : ''}>Pending</option>
-              <option value="approved" ${status === 'approved' ? 'selected' : ''}>Approved</option>
+              <option value="approved" ${status === 'approved' ? 'selected' : ''}>Verified</option>
               <option value="rejected" ${status === 'rejected' ? 'selected' : ''}>Rejected</option>
             </select>
             <button type="button" class="btn btn-outline btn-sm" id="co-apply">Filter</button>
@@ -474,28 +601,42 @@
               <td>${window.UI.esc(c.industry)}</td>
               <td>${window.UI.esc(c.location)}</td>
               <td><div>${window.UI.esc(c.hrName || c.user?.name || '—')}</div><div class="cell-sub">${window.UI.esc(c.user?.email || '')}</div></td>
-              <td>${window.UI.statusBadge(c.approvalStatus)}</td>
+              <td>${window.UI.statusBadge(c.approvalStatus, companyStatusLabel(c.approvalStatus))}</td>
               <td><div class="table-actions">
-                ${c.approvalStatus !== 'approved' ? `<button type="button" class="btn btn-sm btn-success" data-co="${c._id}" data-st="approved">Approve</button>` : ''}
-                ${c.approvalStatus !== 'rejected' ? `<button type="button" class="btn btn-sm btn-danger" data-co="${c._id}" data-st="rejected">Reject</button>` : ''}
+                <button type="button" class="btn btn-sm btn-outline" data-co-det="${c._id}">Details</button>
+                ${c.approvalStatus !== 'approved' ? `<button type="button" class="btn btn-sm btn-success" data-co="${c._id}" data-name="${window.UI.esc(c.companyName)}" data-st="approved">Approve</button>` : ''}
+                ${c.approvalStatus !== 'rejected' ? `<button type="button" class="btn btn-sm btn-danger" data-co="${c._id}" data-name="${window.UI.esc(c.companyName)}" data-st="rejected">Reject</button>` : ''}
               </div></td>
             </tr>`
           )
           .join('')}</tbody>
       </table></div>`;
 
+      wrap.querySelectorAll('button[data-co-det]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const found = companies.find((x) => x._id === btn.dataset.coDet);
+          if (found) openCompanyDetailsModal(found);
+        });
+      });
       wrap.querySelectorAll('button[data-co]').forEach((btn) => {
-        btn.addEventListener('click', async () => {
-          try {
-            await window.API.request(`/companies/${btn.dataset.co}/approve`, {
-              method: 'PATCH',
-              body: { status: btn.dataset.st, notes: `Updated to ${btn.dataset.st} by Administrator.` },
-            });
-            window.UI.toast(`Company ${btn.dataset.st}.`, 'success');
-            renderCompanies(page, search, status);
-          } catch (err) {
-            window.UI.toast(err.message, 'error');
-          }
+        btn.addEventListener('click', () => {
+          const st = btn.dataset.st;
+          openVerifyNoteModal({
+            title: st === 'approved' ? `Approve ${btn.dataset.name}` : `Reject ${btn.dataset.name}`,
+            description: st === 'approved'
+              ? 'Verified companies can publish job openings, schedule interviews, and issue placement offers.'
+              : 'Rejected companies are prevented from publishing openings or issuing offers.',
+            confirmLabel: st === 'approved' ? 'Approve Company' : 'Reject Company',
+            danger: st === 'rejected',
+            onSubmit: async (notes) => {
+              await window.API.request(`/companies/${btn.dataset.co}/approve`, {
+                method: 'PATCH',
+                body: { status: st, notes: notes || `Marked ${st} by Administrator.` },
+              });
+              window.UI.toast(`Company ${companyStatusLabel(st).toLowerCase()}.`, 'success');
+              renderCompanies(page, search, status);
+            },
+          });
         });
       });
 
