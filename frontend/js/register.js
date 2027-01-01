@@ -150,7 +150,7 @@
 
       window.API.setSession(res.data.token, res.data.user);
       window.UI.toast('Registration successful. Redirecting...', 'success', 2000);
-      setTimeout(() => window.Auth.redirectToDashboard('student'), 250);
+      setTimeout(() => window.Auth.redirectToDashboard('student', true), 250);
     } catch (err) {
       showTopError(err.message || 'Registration failed. Please verify all fields.');
       if (err.payload && Array.isArray(err.payload.errors)) {
@@ -233,7 +233,7 @@
 
       window.API.setSession(res.data.token, res.data.user);
       window.UI.toast('Company registered. Awaiting officer approval.', 'success', 2500);
-      setTimeout(() => window.Auth.redirectToDashboard('company'), 300);
+      setTimeout(() => window.Auth.redirectToDashboard('company', true), 300);
     } catch (err) {
       showTopError(err.message || 'Company registration failed.');
       if (err.status === 409 && /email/i.test(err.message)) {

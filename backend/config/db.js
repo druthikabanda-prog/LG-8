@@ -4,14 +4,11 @@ const env = require('./env');
 mongoose.set('strictQuery', true);
 
 let isConnected = false;
+let listenersRegistered = false;
 
-async function connectMongoDB(customUri) {
-  const uri = customUri || env.MONGODB_URI;
-
-  if (mongoose.connection.readyState === 1) {
-    isConnected = true;
-    return mongoose.connection;
-  }
+function registerConnectionListeners() {
+  if (listenersRegistered) return;
+  listenersRegistered = true;
 
   mongoose.connection.on('connected', () => {
     isConnected = true;
@@ -27,11 +24,35 @@ async function connectMongoDB(customUri) {
     isConnected = false;
     console.error('[MongoDB] Connection error:', err.message);
   });
+}
 
-  await mongoose.connect(uri, {
-    dbName: env.MONGODB_DB_NAME,
-    serverSelectionTimeoutMS: 8000,
-  });
+async function connectMongoDB(customUrl) {
+  const url = String(customUrl !== undefined ? customUrl : env.MONGODB_URL || '').trim();
+
+  if (!url) {
+    throw new Error('MONGODB_URL is not configured. Add MONGODB_URL to backend/.env (or Vercel Environment Variables).');
+  }
+  if (!/^mongodb(\+srv)?:\/\//i.test(url)) {
+    throw new Error('Invalid MONGODB_URL scheme. Expected connection string to start with "mongodb://" or "mongodb+srv://".');
+  }
+
+  if (mongoose.connection.readyState === 1) {
+    isConnected = true;
+    return mongoose.connection;
+  }
+
+  registerConnectionListeners();
+
+  const urlDbName = env.extractDbNameFromUrl(url);
+  const options = {
+    serverSelectionTimeoutMS: 10000,
+  };
+  // Only set dbName fallback when the connection URL does not specify a database path
+  if (!urlDbName) {
+    options.dbName = env.DEFAULT_MONGODB_DB_NAME;
+  }
+
+  await mongoose.connect(url, options);
 
   isConnected = true;
   return mongoose.connection;

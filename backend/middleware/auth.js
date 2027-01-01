@@ -3,6 +3,13 @@ const env = require('../config/env');
 const User = require('../models/User');
 const { AppError } = require('../utils/apiResponse');
 
+function getSecretKey() {
+  if (!env.SECRET_KEY || env.SECRET_KEY.length < 16) {
+    throw new AppError('SECRET_KEY is not configured properly on the server (minimum 16 characters required).', 503);
+  }
+  return env.SECRET_KEY;
+}
+
 function signAccessToken(user) {
   return jwt.sign(
     {
@@ -11,7 +18,7 @@ function signAccessToken(user) {
       email: user.email,
       ver: user.tokenVersion || 0,
     },
-    env.JWT_SECRET,
+    getSecretKey(),
     {
       expiresIn: env.JWT_EXPIRES_IN,
       issuer: 'campus-placement-system',
@@ -36,10 +43,13 @@ async function authenticate(req, _res, next) {
 
     let decoded;
     try {
-      decoded = jwt.verify(token, env.JWT_SECRET, {
+      decoded = jwt.verify(token, getSecretKey(), {
         issuer: 'campus-placement-system',
       });
     } catch (err) {
+      if (err instanceof AppError) {
+        return next(err);
+      }
       if (err.name === 'TokenExpiredError') {
         return next(new AppError('Session expired. Please log in again.', 401));
       }
@@ -68,7 +78,7 @@ async function optionalAuth(req, _res, next) {
   try {
     const token = extractToken(req);
     if (!token) return next();
-    const decoded = jwt.verify(token, env.JWT_SECRET, {
+    const decoded = jwt.verify(token, getSecretKey(), {
       issuer: 'campus-placement-system',
     });
     const user = await User.findById(decoded.sub);

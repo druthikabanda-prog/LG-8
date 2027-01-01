@@ -72,15 +72,15 @@ const updateMyProfile = asyncHandler(async (req, res) => {
     student.branch = String(branch).toUpperCase();
     academicChanged = true;
   }
-  if (cgpa !== undefined && Number(cgpa) !== student.cgpa) {
+  if (cgpa !== undefined && Number(cgpa) !== Number(student.cgpa)) {
     student.cgpa = Number(cgpa);
     academicChanged = true;
   }
-  if (passingYear !== undefined && Number(passingYear) !== student.passingYear) {
+  if (passingYear !== undefined && Number(passingYear) !== Number(student.passingYear)) {
     student.passingYear = Number(passingYear);
     academicChanged = true;
   }
-  if (activeBacklogs !== undefined && Number(activeBacklogs) !== student.activeBacklogs) {
+  if (activeBacklogs !== undefined && Number(activeBacklogs) !== Number(student.activeBacklogs)) {
     student.activeBacklogs = Number(activeBacklogs);
     academicChanged = true;
   }

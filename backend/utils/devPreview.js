@@ -4,7 +4,7 @@
  * alongside the real SQLite database, runs the idempotent demo seeder,
  * and launches the full Express backend + frontend on http://localhost:5000.
  *
- * For persistent storage / production, configure MONGODB_URI in backend/.env
+ * For persistent storage / production, configure MONGODB_URL and SECRET_KEY in backend/.env
  * and run `npm run seed && npm run dev`.
  */
 const { MongoMemoryServer } = require('mongodb-memory-server');
@@ -55,9 +55,14 @@ async function startDevPreview() {
       launchTimeout: 60000,
     },
   });
-  const uri = mongod.getUri('college_placement_db');
-  process.env.MONGODB_URI = uri;
-  env.MONGODB_URI = uri;
+  const uri = mongod.getUri('aurora_placements');
+  process.env.MONGODB_URL = uri;
+  env.MONGODB_URL = uri;
+  if (!env.SECRET_KEY || env.SECRET_KEY.length < 16) {
+    const devKey = require('crypto').randomBytes(32).toString('hex');
+    process.env.SECRET_KEY = devKey;
+    env.SECRET_KEY = devKey;
+  }
 
   console.log(`[DevPreview] Embedded MongoDB ready at ${uri}`);
 

@@ -10,8 +10,13 @@
     return ROLE_DASHBOARDS[role] || '/login.html';
   }
 
-  function redirectToDashboard(role) {
-    window.location.href = getDashboardPath(role);
+  function redirectToDashboard(role, replace = false) {
+    const target = getDashboardPath(role);
+    if (replace) {
+      window.location.replace(target);
+    } else {
+      window.location.href = target;
+    }
   }
 
   function populateSidebarUser(user) {
@@ -21,10 +26,24 @@
     if (emailEl && user?.email) emailEl.textContent = user.email;
   }
 
+  function renderTransientError(err) {
+    const container = document.getElementById('content-area');
+    if (!container) return;
+    const msg = window.UI?.esc ? window.UI.esc(err.message || 'Unable to verify session right now.') : 'Unable to verify session right now.';
+    container.innerHTML = `
+      <div class="alert alert-danger" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:1rem;">
+        <div><strong>Connection issue:</strong> ${msg} Your session has been preserved.</div>
+        <button type="button" class="btn btn-outline btn-sm" id="session-retry-btn">Retry</button>
+      </div>
+    `;
+    const retryBtn = document.getElementById('session-retry-btn');
+    if (retryBtn) retryBtn.addEventListener('click', () => window.location.reload());
+  }
+
   async function requireRole(expectedRole) {
     const token = window.API.getToken();
     if (!token) {
-      window.location.href = '/login.html';
+      window.location.replace('/login.html');
       return null;
     }
 
@@ -33,21 +52,29 @@
       const user = res.data?.user;
       if (!user) {
         window.API.clearSession();
-        window.location.href = '/login.html';
+        window.location.replace('/login.html');
         return null;
       }
 
       window.API.setSession(token, user);
       if (expectedRole && user.role !== expectedRole) {
-        window.location.href = getDashboardPath(user.role);
+        window.location.replace(getDashboardPath(user.role));
         return null;
       }
 
       populateSidebarUser(user);
       return res.data;
-    } catch {
-      window.API.clearSession();
-      window.location.href = '/login.html';
+    } catch (err) {
+      // Only clear session and redirect on genuine auth failures (401/403)
+      if (err && (err.status === 401 || err.status === 403)) {
+        window.API.clearSession();
+        window.location.replace('/login.html');
+        return null;
+      }
+      // On transient errors (network drop, 500/503 DB cold start, 429 rate limit), keep user signed in
+      const cachedUser = window.API.getStoredUser();
+      if (cachedUser) populateSidebarUser(cachedUser);
+      renderTransientError(err || {});
       return null;
     }
   }
@@ -61,7 +88,7 @@
       // Proceed to clear client session even if request fails
     } finally {
       window.API.clearSession();
-      window.location.href = '/login.html';
+      window.location.replace('/login.html');
     }
   }
 

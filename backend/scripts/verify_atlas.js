@@ -19,8 +19,12 @@ const keepRecord = process.argv.includes('--keep');
 async function verifyDatabases() {
   console.log('\n=== Database Verification (Credentials Masked) ===\n');
 
-  if (env.MONGODB_URI.includes('<db_password>') || env.MONGODB_URI.includes('<username>') || env.MONGODB_URI.includes('<password>')) {
-    console.error('[BLOCKED] backend/.env MONGODB_URI still contains placeholder text (e.g., <db_password>).');
+  if (!env.MONGODB_URL) {
+    console.error('[BLOCKED] backend/.env is missing MONGODB_URL.');
+    process.exit(2);
+  }
+  if (env.MONGODB_URL.includes('<db_password>') || env.MONGODB_URL.includes('<username>') || env.MONGODB_URL.includes('<password>')) {
+    console.error('[BLOCKED] backend/.env MONGODB_URL still contains placeholder text (e.g., <db_password>).');
     console.error('Update backend/.env privately with your real MongoDB Atlas password, then re-run: npm run verify:db');
     process.exit(2);
   }

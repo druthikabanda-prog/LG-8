@@ -89,8 +89,11 @@ function createApp() {
         if (!vercelInitPromise) {
           vercelInitPromise = (async () => {
             await initSQLite();
-            if (!process.env.MONGODB_URI) {
-              throw new Error('MONGODB_URI environment variable is not set in Vercel Project Settings.');
+            if (!env.MONGODB_URL) {
+              throw new Error('MONGODB_URL environment variable is not set in Vercel Project Settings.');
+            }
+            if (!env.SECRET_KEY || env.SECRET_KEY.length < 16) {
+              throw new Error('SECRET_KEY environment variable is not set in Vercel Project Settings (minimum 16 characters).');
             }
             await connectMongoDB();
           })().finally(() => {
@@ -104,7 +107,7 @@ function createApp() {
         return res.status(503).json({
           success: false,
           message: `Backend database unavailable: ${err.message}`,
-          hint: 'Set MONGODB_URI and JWT_SECRET in Vercel Project Settings -> Environment Variables and allow 0.0.0.0/0 in MongoDB Atlas Network Access.',
+          hint: 'Set MONGODB_URL and SECRET_KEY in Vercel Project Settings -> Environment Variables and allow 0.0.0.0/0 in MongoDB Atlas Network Access.',
         });
       }
     });
@@ -164,6 +167,12 @@ function createApp() {
 
 async function startServer() {
   try {
+    if (!env.SECRET_KEY || env.SECRET_KEY.length < 16) {
+      throw new Error('SECRET_KEY is missing or too short (minimum 16 characters). Check backend/.env.');
+    }
+    if (!env.MONGODB_URL) {
+      throw new Error('MONGODB_URL is missing. Check backend/.env.');
+    }
     await initSQLite();
     await connectMongoDB();
 
@@ -194,7 +203,7 @@ async function startServer() {
     console.error('[StartupError] Failed to start server:', err.message);
     if (err.message.includes('ECONNREFUSED') || err.message.includes('connect')) {
       console.error(
-        '\n[Tip] MongoDB is not reachable at MONGODB_URI. Please start MongoDB locally or configure a MongoDB Atlas URI in backend/.env.\nSee README.md for step-by-step setup instructions.'
+        '\n[Tip] MongoDB is not reachable at MONGODB_URL. Please check your MongoDB Atlas URI and IP whitelist in backend/.env.\nSee README.md for step-by-step setup instructions.'
       );
     }
     process.exit(1);

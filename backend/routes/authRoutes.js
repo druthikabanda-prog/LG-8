@@ -80,7 +80,10 @@ router.post(
   '/login',
   authLimiter,
   [
-    body('email').trim().isEmail().withMessage('Valid email is required.').normalizeEmail(),
+    body('email')
+      .customSanitizer((v) => String(v ?? '').trim().toLowerCase())
+      .isEmail()
+      .withMessage('Valid email is required.'),
     body('password').isString().notEmpty().withMessage('Password is required.'),
   ],
   handleValidation,

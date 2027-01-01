@@ -21,7 +21,10 @@ router.post(
       .withMessage('Please enter a valid name using alphabets only.')
       .matches(/^[A-Za-z]+(?: [A-Za-z]+)*$/)
       .withMessage('Please enter a valid name using alphabets only.'),
-    body('email').trim().isEmail().withMessage('Please enter a valid email address.').normalizeEmail(),
+    body('email')
+      .customSanitizer((v) => String(v ?? '').trim().toLowerCase())
+      .isEmail()
+      .withMessage('Please enter a valid email address.'),
     body('password')
       .isString()
       .isLength({ min: 8, max: 100 })

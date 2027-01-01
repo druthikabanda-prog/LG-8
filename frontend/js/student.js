@@ -14,7 +14,10 @@
     const res = await window.API.request('/students/me');
     studentProfile = res.data;
     if (verifyPill) {
-      verifyPill.innerHTML = window.UI.statusBadge(studentProfile.isVerified ? 'verified' : 'unverified');
+      verifyPill.innerHTML = window.UI.statusBadge(
+        studentProfile.isVerified ? 'verified' : 'unverified',
+        studentProfile.isVerified ? 'VERIFIED' : 'PENDING VERIFICATION'
+      );
     }
     if (studentProfile.user) {
       window.Auth.populateSidebarUser(studentProfile.user);
@@ -484,7 +487,7 @@
                 <div class="form-grid">
                   <div class="form-group full">
                     <label>College / University Name</label>
-                    <input name="collegeName" class="form-control" maxlength="150" value="${window.UI.esc(s.collegeName || '')}" placeholder="e.g., Aurora University, Hyderabad" />
+                    <input name="collegeName" class="form-control" maxlength="150" value="${window.UI.esc(s.collegeName || '')}" placeholder="e.g., Your College / University Name" />
                   </div>
                   <div class="form-group">
                     <label>Class XII / Intermediate School Name</label>
@@ -742,7 +745,7 @@
       ? s.bio.trim()
       : '[2–3 concise lines summarizing your B.Tech specialization, strongest technical skills, notable project impact, and target placement role.]';
 
-    const collegeName = !isBlank && s.collegeName ? s.collegeName : (isBlank ? '[College / University Name]' : 'Aurora University');
+    const collegeName = !isBlank && s.collegeName ? s.collegeName : '[College / University Name]';
     const c12School = !isBlank && s.class12School ? s.class12School : '';
     const c12Board = !isBlank && s.class12Board ? s.class12Board : '';
     const c12Year = !isBlank && s.class12Year ? s.class12Year : '';

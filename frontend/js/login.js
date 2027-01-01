@@ -2,26 +2,41 @@
   window.UI.initStaticIcons();
   window.UI.attachPasswordToggles();
 
-  const existingToken = window.API.getToken();
-  const existingUser = window.API.getStoredUser();
-  if (existingToken && existingUser) {
-    window.Auth.redirectToDashboard(existingUser.role);
-    return;
-  }
-
   const form = document.getElementById('login-form');
   const emailInput = document.getElementById('email');
   const passInput = document.getElementById('password');
   const submitBtn = document.getElementById('login-submit');
   const errorBox = document.getElementById('login-error');
 
-  emailInput.addEventListener('input', () => window.UI.clearFieldError(emailInput));
-  passInput.addEventListener('input', () => window.UI.clearFieldError(passInput));
-
   function showError(msg) {
     errorBox.textContent = msg;
     errorBox.classList.remove('hidden');
   }
+
+  // Validate existing session token with the server before redirecting to prevent redirect loops
+  const existingToken = window.API.getToken();
+  if (existingToken) {
+    window.API.request('/auth/me')
+      .then((res) => {
+        const user = res.data?.user;
+        if (user) {
+          window.API.setSession(existingToken, user);
+          window.Auth.redirectToDashboard(user.role, true);
+        } else {
+          window.API.clearSession();
+        }
+      })
+      .catch((err) => {
+        if (err && (err.status === 401 || err.status === 403)) {
+          window.API.clearSession();
+        } else if (err?.message) {
+          showError(err.message);
+        }
+      });
+  }
+
+  emailInput.addEventListener('input', () => window.UI.clearFieldError(emailInput));
+  passInput.addEventListener('input', () => window.UI.clearFieldError(passInput));
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -56,7 +71,7 @@
 
       window.API.setSession(res.data.token, res.data.user);
       window.UI.toast('Sign in successful. Redirecting...', 'success', 1600);
-      setTimeout(() => window.Auth.redirectToDashboard(res.data.user.role), 200);
+      setTimeout(() => window.Auth.redirectToDashboard(res.data.user.role, true), 200);
     } catch (err) {
       showError(err.message || 'Invalid email or password.');
       submitBtn.disabled = false;

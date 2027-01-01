@@ -1,4 +1,5 @@
 let app = null;
+let env = null;
 let connectMongoDB = null;
 let getMongoStatus = null;
 let initSQLite = null;
@@ -7,6 +8,7 @@ let initPromise = null;
 
 function loadModules() {
   if (app) return;
+  env = require('../backend/config/env');
   const serverMod = require('../backend/server');
   const dbMod = require('../backend/config/db');
   const sqliteMod = require('../backend/config/sqlite');
@@ -25,8 +27,11 @@ async function ensureDatabases() {
   if (!initPromise) {
     initPromise = (async () => {
       await initSQLite();
-      if (!process.env.MONGODB_URI) {
-        throw new Error('MONGODB_URI environment variable is not set in Vercel Project Settings.');
+      if (!env.MONGODB_URL) {
+        throw new Error('MONGODB_URL environment variable is not set in Vercel Project Settings.');
+      }
+      if (!env.SECRET_KEY || env.SECRET_KEY.length < 16) {
+        throw new Error('SECRET_KEY environment variable is not set in Vercel Project Settings (minimum 16 characters).');
       }
       await connectMongoDB();
     })().finally(() => {
@@ -50,7 +55,7 @@ module.exports = async function handler(req, res) {
     return res.status(503).json({
       success: false,
       message: `Backend initialization error: ${err.message}`,
-      hint: 'Verify MONGODB_URI and JWT_SECRET are set in Vercel Environment Variables and 0.0.0.0/0 is allowed in MongoDB Atlas Network Access.',
+      hint: 'Verify MONGODB_URL and SECRET_KEY are set in Vercel Environment Variables and 0.0.0.0/0 is allowed in MongoDB Atlas Network Access.',
     });
   }
 
