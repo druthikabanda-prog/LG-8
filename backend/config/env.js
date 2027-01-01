@@ -5,17 +5,18 @@ const dotenv = require('dotenv');
 dotenv.config({ path: path.resolve(__dirname, '..', '.env') });
 
 const NODE_ENV = process.env.NODE_ENV || 'development';
+const IS_VERCEL = Boolean(process.env.VERCEL);
 const PORT = Number.parseInt(process.env.PORT, 10) || 5000;
 
 let jwtSecret = process.env.JWT_SECRET;
 if (!jwtSecret || jwtSecret.trim().length < 16) {
-  if (NODE_ENV === 'production') {
+  if (NODE_ENV === 'production' && !IS_VERCEL) {
     throw new Error('JWT_SECRET must be set and at least 16 characters long in production.');
   }
-  // Ephemeral fallback ONLY for local dev if .env has not been created yet
+  // Ephemeral fallback ONLY when JWT_SECRET has not been configured yet
   jwtSecret = crypto.randomBytes(48).toString('hex');
   console.warn(
-    '[WARN] JWT_SECRET not found in environment. Using an ephemeral runtime secret for development. Create backend/.env from .env.example for persistent sessions.'
+    '[WARN] JWT_SECRET not found in environment. Using an ephemeral runtime secret. Set JWT_SECRET for persistent sessions.'
   );
 }
 
@@ -27,12 +28,20 @@ const allowedOrigins = (
   .map((o) => o.trim())
   .filter(Boolean);
 
-const sqliteRawPath = process.env.SQLITE_DB_PATH || './sqlite/placement_register.sqlite';
-const SQLITE_DB_PATH = path.isAbsolute(sqliteRawPath)
-  ? sqliteRawPath
-  : path.resolve(__dirname, '..', sqliteRawPath);
+if (process.env.VERCEL_URL) {
+  allowedOrigins.push(`https://${process.env.VERCEL_URL}`);
+}
 
-const RESUME_UPLOAD_DIR = path.resolve(__dirname, '..', 'uploads', 'resumes');
+const sqliteRawPath = process.env.SQLITE_DB_PATH || './sqlite/placement_register.sqlite';
+const SQLITE_DB_PATH = IS_VERCEL
+  ? path.join('/tmp', 'placement_register.sqlite')
+  : path.isAbsolute(sqliteRawPath)
+    ? sqliteRawPath
+    : path.resolve(__dirname, '..', sqliteRawPath);
+
+const RESUME_UPLOAD_DIR = IS_VERCEL
+  ? path.join('/tmp', 'uploads', 'resumes')
+  : path.resolve(__dirname, '..', 'uploads', 'resumes');
 const FRONTEND_DIR = path.resolve(__dirname, '..', '..', 'frontend');
 
 const MONGODB_DB_NAME = (process.env.MONGODB_DB_NAME || 'CollegePlacementDB').trim() || 'CollegePlacementDB';

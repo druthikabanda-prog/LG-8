@@ -57,6 +57,9 @@ function createApp() {
         if (env.NODE_ENV === 'development' && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) {
           return callback(null, true);
         }
+        if (process.env.VERCEL && /^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(origin)) {
+          return callback(null, true);
+        }
         return callback(new Error('Origin not allowed by CORS policy.'));
       },
       credentials: true,

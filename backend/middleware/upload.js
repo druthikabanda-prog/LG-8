@@ -5,13 +5,20 @@ const multer = require('multer');
 const env = require('../config/env');
 const { AppError } = require('../utils/apiResponse');
 
-if (!fs.existsSync(env.RESUME_UPLOAD_DIR)) {
-  fs.mkdirSync(env.RESUME_UPLOAD_DIR, { recursive: true });
+function ensureUploadDir() {
+  if (!fs.existsSync(env.RESUME_UPLOAD_DIR)) {
+    fs.mkdirSync(env.RESUME_UPLOAD_DIR, { recursive: true });
+  }
 }
 
 const storage = multer.diskStorage({
   destination(_req, _file, cb) {
-    cb(null, env.RESUME_UPLOAD_DIR);
+    try {
+      ensureUploadDir();
+      cb(null, env.RESUME_UPLOAD_DIR);
+    } catch (err) {
+      cb(err);
+    }
   },
   filename(_req, _file, cb) {
     // Always generate a non-guessable server-side filename with fixed .pdf extension

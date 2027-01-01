@@ -65,7 +65,7 @@ async function initSQLite(customPath) {
 
   // Enforce foreign key constraints on every connection
   await runAsync('PRAGMA foreign_keys = ON;');
-  await runAsync('PRAGMA journal_mode = WAL;');
+  await runAsync('PRAGMA journal_mode = WAL;').catch(() => {});
 
   // Table 1: drives (Placement Drive Register)
   await runAsync(`
