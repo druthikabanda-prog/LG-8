@@ -1,9 +1,17 @@
 const fs = require('fs');
 const path = require('path');
-const sqlite3 = require('sqlite3').verbose();
 const env = require('./env');
 
+let sqlite3 = null;
 let db = null;
+
+function loadSqlite3() {
+  if (!sqlite3) {
+    // Lazy-load so serverless platforms without the native addon return a clear JSON error instead of crashing on import
+    sqlite3 = require('sqlite3').verbose();
+  }
+  return sqlite3;
+}
 
 function ensureDirectory(filePath) {
   const dir = path.dirname(filePath);
@@ -56,8 +64,9 @@ async function initSQLite(customPath) {
     return db;
   }
 
+  const driver = loadSqlite3();
   db = await new Promise((resolve, reject) => {
-    const instance = new sqlite3.Database(dbPath, (err) => {
+    const instance = new driver.Database(dbPath, (err) => {
       if (err) return reject(err);
       resolve(instance);
     });

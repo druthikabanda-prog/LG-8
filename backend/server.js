@@ -173,4 +173,8 @@ if (require.main === module) {
   startServer();
 }
 
-module.exports = { createApp, startServer };
+const exportedApp = process.env.VERCEL ? createApp() : {};
+exportedApp.createApp = createApp;
+exportedApp.startServer = startServer;
+
+module.exports = exportedApp;
