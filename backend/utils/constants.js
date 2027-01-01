@@ -63,6 +63,22 @@ const JOB_TYPES = Object.freeze([
   'internship-ppo',
 ]);
 
+const OFFER_STATUSES = Object.freeze([
+  'sent',
+  'accepted',
+  'declined',
+  'expired',
+  'withdrawn',
+]);
+
+const INTERVIEW_RESULTS = Object.freeze([
+  'pending',
+  'passed',
+  'failed',
+  'rescheduled',
+  'no-show',
+]);
+
 module.exports = {
   ROLES,
   BRANCHES,
@@ -73,4 +89,6 @@ module.exports = {
   DRIVE_MODES,
   WORK_MODES,
   JOB_TYPES,
+  OFFER_STATUSES,
+  INTERVIEW_RESULTS,
 };

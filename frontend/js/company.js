@@ -11,12 +11,18 @@
 
   const BRANCHES = ['CSE', 'IT', 'ECE', 'EEE', 'MECH', 'CIVIL', 'AIML', 'DS', 'CHEM', 'OTHER'];
 
+  function companyStatusLabel(status) {
+    if (status === 'approved') return 'Verified';
+    if (status === 'rejected') return 'Rejected';
+    return 'Pending';
+  }
+
   let companyProfile = null;
   async function refreshCompany() {
     const res = await window.API.request('/companies/me');
     companyProfile = res.data;
     if (approvalPill) {
-      approvalPill.innerHTML = window.UI.statusBadge(companyProfile.approvalStatus);
+      approvalPill.innerHTML = window.UI.statusBadge(companyProfile.approvalStatus, companyStatusLabel(companyProfile.approvalStatus));
     }
     return companyProfile;
   }
@@ -26,6 +32,7 @@
     'post-job': 'Post Job Opening',
     jobs: 'My Job Postings',
     applicants: 'Applicants & Resumes',
+    offers: 'Placement Offers',
     profile: 'Company Profile',
   };
 
@@ -43,6 +50,7 @@
     else if (valid === 'post-job') renderPostJob();
     else if (valid === 'jobs') renderJobs();
     else if (valid === 'applicants') renderApplicants();
+    else if (valid === 'offers') renderOffers();
     else if (valid === 'profile') renderProfile();
   }
 
@@ -393,7 +401,128 @@
     });
   }
 
-  async function renderApplicants(page = 1, status = '', search = '') {
+  function openInterviewModal(app, onDone) {
+    const iv = app.interview || {};
+    const dtVal = iv.scheduledAt ? new Date(iv.scheduledAt).toISOString().slice(0, 16) : '';
+    window.UI.openModal({
+      title: `Interview — ${app.student?.user?.name || 'Candidate'}`,
+      bodyHtml: `
+        <form id="iv-form">
+          <div class="form-grid">
+            <div class="form-group"><label>Interview Round</label><input name="round" class="form-control" value="${window.UI.esc(iv.round || 'Technical Interview')}" required /></div>
+            <div class="form-group"><label>Mode</label>
+              <select name="mode" class="form-control">
+                ${['virtual', 'on-campus', 'hybrid'].map((m) => `<option value="${m}" ${(iv.mode || 'virtual') === m ? 'selected' : ''}>${m}</option>`).join('')}
+              </select>
+            </div>
+            <div class="form-group"><label>Date &amp; Time</label><input name="scheduledAt" type="datetime-local" class="form-control" value="${window.UI.esc(dtVal)}" /></div>
+            <div class="form-group"><label>Interviewer Name</label><input name="interviewer" class="form-control" value="${window.UI.esc(iv.interviewer || '')}" placeholder="e.g., Senior Engineering Lead" /></div>
+            <div class="form-group full"><label>Meeting Link / Campus Room</label><input name="locationOrLink" class="form-control" value="${window.UI.esc(iv.locationOrLink || '')}" placeholder="https://meet.google.com/... or Seminar Hall B" /></div>
+            <div class="form-group"><label>Interview Result</label>
+              <select name="result" class="form-control">
+                ${['pending', 'passed', 'failed', 'rescheduled', 'no-show'].map((r) => `<option value="${r}" ${(iv.result || 'pending') === r ? 'selected' : ''}>${r}</option>`).join('')}
+              </select>
+            </div>
+            <div class="form-group"><label>Feedback / Notes</label><input name="feedback" class="form-control" value="${window.UI.esc(iv.feedback || '')}" placeholder="Summary of performance..." /></div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:0.6rem;">
+            <button type="button" class="btn btn-outline btn-sm" id="iv-cancel">Cancel</button>
+            <button type="submit" class="btn btn-primary btn-sm">Save Interview</button>
+          </div>
+        </form>
+      `,
+      onMount(bd) {
+        bd.querySelector('#iv-cancel').addEventListener('click', window.UI.closeModal);
+        bd.querySelector('#iv-form').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          const payload = {
+            round: fd.get('round').trim(),
+            mode: fd.get('mode'),
+            interviewer: fd.get('interviewer').trim(),
+            locationOrLink: fd.get('locationOrLink').trim(),
+            result: fd.get('result'),
+            feedback: fd.get('feedback').trim(),
+          };
+          const dtRaw = fd.get('scheduledAt');
+          if (dtRaw) payload.scheduledAt = new Date(dtRaw).toISOString();
+          try {
+            await window.API.request(`/applications/${app._id}/interview`, { method: 'PATCH', body: payload });
+            window.UI.closeModal();
+            window.UI.toast('Interview details saved and student notified.', 'success');
+            if (onDone) onDone();
+          } catch (err) {
+            window.UI.toast(err.message, 'error');
+          }
+        });
+      },
+    });
+  }
+
+  function openIssueOfferModal(app, onDone) {
+    const s = app.student || {};
+    const u = s.user || {};
+    const j = app.job || {};
+    const defaultJoin = new Date(Date.now() + 86400000 * 30).toISOString().slice(0, 10);
+    const defaultDeadline = new Date(Date.now() + 86400000 * 7).toISOString().slice(0, 10);
+
+    window.UI.openModal({
+      title: 'Issue Placement Offer',
+      bodyHtml: `
+        <form id="offer-issue-form">
+          <div class="form-grid">
+            <div class="form-group"><label>Student Name *</label><input name="studentName" class="form-control" required value="${window.UI.esc(u.name || '')}" /></div>
+            <div class="form-group"><label>Job Designation *</label><input name="designation" class="form-control" required value="${window.UI.esc(j.title || '')}" /></div>
+            <div class="form-group"><label>Annual Salary Package (LPA) *</label><input name="packageLpa" type="number" step="0.1" min="0" max="500" class="form-control" required value="${Number(j.packageLpa || 0)}" /></div>
+            <div class="form-group"><label>Job Location *</label><input name="location" class="form-control" required value="${window.UI.esc(j.location || companyProfile?.location || '')}" /></div>
+            <div class="form-group"><label>Employment Type *</label>
+              <select name="jobType" class="form-control">
+                ${['full-time', 'internship', 'internship-ppo'].map((t) => `<option value="${t}" ${(j.jobType || 'full-time') === t ? 'selected' : ''}>${t}</option>`).join('')}
+              </select>
+            </div>
+            <div class="form-group"><label>Joining Date *</label><input name="joiningDate" type="date" class="form-control" required value="${defaultJoin}" /></div>
+            <div class="form-group"><label>Offer Acceptance Deadline *</label><input name="acceptanceDeadline" type="date" class="form-control" required value="${defaultDeadline}" /></div>
+            <div class="form-group"><label>Offer Letter PDF (Optional, Max 2 MB)</label><input name="offerLetter" type="file" accept="application/pdf,.pdf" class="form-control" /></div>
+            <div class="form-group full"><label>Additional Instructions</label><textarea name="instructions" class="form-control" placeholder="Onboarding steps, documents required, reporting contact..."></textarea></div>
+            <div class="form-group full" style="margin-bottom:0.5rem;">
+              <label class="check-pill"><input type="checkbox" name="isTestOffer" value="true" /><span>Mark as Test Offer (clearly labeled separately from real offers)</span></label>
+            </div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:0.6rem;">
+            <button type="button" class="btn btn-outline btn-sm" id="of-cancel">Cancel</button>
+            <button type="submit" class="btn btn-primary btn-sm" id="of-submit">Issue Offer</button>
+          </div>
+        </form>
+      `,
+      onMount(bd) {
+        bd.querySelector('#of-cancel').addEventListener('click', window.UI.closeModal);
+        bd.querySelector('#offer-issue-form').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const btn = bd.querySelector('#of-submit');
+          btn.disabled = true;
+          btn.textContent = 'Issuing...';
+          try {
+            const fd = new FormData(e.target);
+            fd.append('applicationId', app._id);
+            const dlVal = fd.get('acceptanceDeadline');
+            if (dlVal) fd.set('acceptanceDeadline', new Date(`${dlVal}T23:59:59`).toISOString());
+            const file = fd.get('offerLetter');
+            if (!file || (typeof file === 'object' && file.size === 0)) fd.delete('offerLetter');
+            await window.API.request('/offers', { method: 'POST', body: fd, isFormData: true });
+            window.UI.closeModal();
+            window.UI.toast('Placement offer issued and student notified.', 'success');
+            if (onDone) onDone();
+          } catch (err) {
+            btn.disabled = false;
+            btn.textContent = 'Issue Offer';
+            window.UI.toast(err.message, 'error');
+          }
+        });
+      },
+    });
+  }
+
+  async function renderApplicants(page = 1, status = '', search = '', eligibleOnly = false) {
     content.innerHTML = `
       <section class="panel">
         <div class="panel-header"><h2>Applicants for Your Openings</h2></div>
@@ -406,6 +535,7 @@
                 .map((s) => `<option value="${s}" ${status === s ? 'selected' : ''}>${s}</option>`)
                 .join('')}
             </select>
+            <label class="check-pill"><input type="checkbox" id="co-app-elig" ${eligibleOnly ? 'checked' : ''} /><span>Eligible Only</span></label>
             <button type="button" class="btn btn-outline btn-sm" id="co-app-btn">Filter</button>
           </div>
           <div id="co-apps-wrap">${window.UI.loadingHtml()}</div>
@@ -415,13 +545,14 @@
     `;
 
     document.getElementById('co-app-btn').addEventListener('click', () => {
-      renderApplicants(1, document.getElementById('co-app-status').value, document.getElementById('co-app-search').value.trim());
+      renderApplicants(1, document.getElementById('co-app-status').value, document.getElementById('co-app-search').value.trim(), document.getElementById('co-app-elig').checked);
     });
 
     try {
       const qs = new URLSearchParams({ page, limit: 20 });
       if (status) qs.set('status', status);
       if (search) qs.set('search', search);
+      if (eligibleOnly) qs.set('eligibleOnly', 'true');
       const res = await window.API.request(`/applications?${qs}`);
       const apps = res.data || [];
       const wrap = document.getElementById('co-apps-wrap');
@@ -434,24 +565,26 @@
       }
 
       wrap.innerHTML = `<div class="table-wrap"><table>
-        <thead><tr><th>Candidate</th><th>Academics</th><th>Job Role</th><th>Applied</th><th>Resume</th><th>Status</th><th>Action</th></tr></thead>
+        <thead><tr><th>Candidate</th><th>Academics</th><th>Job Role</th><th>Interview</th><th>Resume</th><th>Status</th><th>Action</th></tr></thead>
         <tbody>${apps
           .map(
             (a) => `<tr>
               <td><div class="cell-strong">${window.UI.esc(a.student?.user?.name || '—')}</div><div class="cell-sub">${window.UI.esc(a.student?.user?.email || '')}</div></td>
               <td style="font-size:0.8rem;" class="tabular">${window.UI.esc(a.student?.rollNumber || '')} &middot; ${window.UI.esc(a.student?.branch || '')}<div class="cell-sub">CGPA ${Number(a.student?.cgpa || 0).toFixed(2)} &middot; BL: ${a.student?.activeBacklogs ?? 0}</div></td>
               <td class="cell-strong">${window.UI.esc(a.job?.title || '—')}</td>
-              <td class="tabular nowrap">${window.UI.formatDate(a.appliedAt)}</td>
+              <td style="font-size:0.78rem;">${a.interview?.isScheduled ? `${window.UI.statusBadge(a.interview.result || 'pending')}<div class="cell-sub">${a.interview.scheduledAt ? window.UI.formatDate(a.interview.scheduledAt) : ''}</div>` : '<span class="cell-sub">Not scheduled</span>'}</td>
               <td>${a.hasResume || a.student?.hasResume ? `<button type="button" class="btn btn-sm btn-outline" data-co-dl="${a._id}" data-roll="${window.UI.esc(a.student?.rollNumber || 'candidate')}">PDF</button>` : '<span class="cell-sub">None</span>'}</td>
-              <td>${window.UI.statusBadge(a.status)}</td>
+              <td>${window.UI.statusBadge(a.status)}${a.offer ? `<div style="margin-top:0.25rem;">${window.UI.statusBadge(a.offer.status, `Offer: ${a.offer.status}`)}</div>` : ''}</td>
               <td>
                 <div class="table-actions">
                   <button type="button" class="btn btn-sm btn-outline" data-co-view="${a._id}">Dossier</button>
-                  <select class="form-control inline-select" aria-label="Update candidate status" data-co-status="${a._id}">
+                  <button type="button" class="btn btn-sm btn-outline" data-co-iv="${a._id}">Interview</button>
+                  ${a.status === 'selected' && !a.offer ? `<button type="button" class="btn btn-sm btn-primary" data-co-offer="${a._id}">Issue Offer</button>` : ''}
+                  ${['applied', 'shortlisted'].includes(a.status) ? `<select class="form-control inline-select" aria-label="Update candidate status" data-co-status="${a._id}">
                     ${['applied', 'shortlisted', 'selected', 'rejected']
                       .map((st) => `<option value="${st}" ${a.status === st ? 'selected' : ''}>${st}</option>`)
                       .join('')}
-                  </select>
+                  </select>` : ''}
                 </div>
               </td>
             </tr>`
@@ -463,6 +596,18 @@
         b.addEventListener('click', () => {
           const found = apps.find((x) => x._id === b.dataset.coView);
           if (found) openCandidateModal(found);
+        });
+      });
+      wrap.querySelectorAll('button[data-co-iv]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const found = apps.find((x) => x._id === b.dataset.coIv);
+          if (found) openInterviewModal(found, () => renderApplicants(page, status, search, eligibleOnly));
+        });
+      });
+      wrap.querySelectorAll('button[data-co-offer]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const found = apps.find((x) => x._id === b.dataset.coOffer);
+          if (found) openIssueOfferModal(found, () => renderApplicants(page, status, search, eligibleOnly));
         });
       });
       wrap.querySelectorAll('button[data-co-dl]').forEach((b) =>
@@ -491,7 +636,7 @@
             onMount(bd) {
               bd.querySelector('#co-note-cancel').addEventListener('click', () => {
                 window.UI.closeModal();
-                renderApplicants(page, status, search);
+                renderApplicants(page, status, search, eligibleOnly);
               });
               bd.querySelector('#co-note-form').addEventListener('submit', async (e) => {
                 e.preventDefault();
@@ -503,11 +648,11 @@
                   });
                   window.UI.closeModal();
                   window.UI.toast(`Candidate status updated to ${next}.`, 'success');
-                  renderApplicants(page, status, search);
+                  renderApplicants(page, status, search, eligibleOnly);
                 } catch (err) {
                   window.UI.closeModal();
                   window.UI.toast(err.message, 'error');
-                  renderApplicants(page, status, search);
+                  renderApplicants(page, status, search, eligibleOnly);
                 }
               });
             },
@@ -515,9 +660,77 @@
         })
       );
 
-      window.UI.renderPagination(pager, res.meta, (p) => renderApplicants(p, status, search));
+      window.UI.renderPagination(pager, res.meta, (p) => renderApplicants(p, status, search, eligibleOnly));
     } catch (err) {
       document.getElementById('co-apps-wrap').innerHTML = `<div class="alert alert-danger">${window.UI.esc(err.message)}</div>`;
+    }
+  }
+
+  async function renderOffers(statusFilter = '') {
+    content.innerHTML = window.UI.loadingHtml('Loading placement offers...');
+    try {
+      const qs = new URLSearchParams({ limit: 50 });
+      if (statusFilter) qs.set('status', statusFilter);
+      const res = await window.API.request(`/offers?${qs}`);
+      const offers = res.data || [];
+      const counts = res.meta?.statusCounts || {};
+
+      content.innerHTML = `
+        <div class="kpi-grid" style="grid-template-columns:repeat(5,minmax(0,1fr));">
+          <div class="kpi-card"><div class="kpi-label">Sent</div><div class="kpi-value">${counts.sent || 0}</div></div>
+          <div class="kpi-card"><div class="kpi-label">Accepted</div><div class="kpi-value text-positive">${counts.accepted || 0}</div></div>
+          <div class="kpi-card"><div class="kpi-label">Declined</div><div class="kpi-value">${counts.declined || 0}</div></div>
+          <div class="kpi-card"><div class="kpi-label">Expired</div><div class="kpi-value">${counts.expired || 0}</div></div>
+          <div class="kpi-card"><div class="kpi-label">Withdrawn</div><div class="kpi-value">${counts.withdrawn || 0}</div></div>
+        </div>
+        <section class="panel">
+          <div class="panel-header"><h2>Issued Placement Offers</h2></div>
+          <div class="panel-body">
+            <div class="filter-bar">
+              <select id="co-offer-status" class="form-control">
+                <option value="">All Offer Statuses</option>
+                ${['sent', 'accepted', 'declined', 'expired', 'withdrawn'].map((st) => `<option value="${st}" ${statusFilter === st ? 'selected' : ''}>${st}</option>`).join('')}
+              </select>
+              <button type="button" class="btn btn-outline btn-sm" id="co-offer-filter">Filter</button>
+            </div>
+            ${offers.length ? `<div class="table-wrap"><table>
+              <thead><tr><th>Student</th><th>Designation</th><th class="text-right">Package</th><th>Joining</th><th>Deadline</th><th>Letter</th><th>Status</th><th>Action</th></tr></thead>
+              <tbody>${offers.map((o) => `<tr>
+                <td><div class="cell-strong">${window.UI.esc(o.studentName)}</div><div class="cell-sub">${window.UI.esc(o.student?.rollNumber || '')}</div></td>
+                <td>${window.UI.esc(o.designation)}${o.isTestOffer ? ` <span class="badge badge-gold">TEST</span>` : ''}<div class="cell-sub">${window.UI.esc(o.location)} &middot; ${window.UI.esc(o.jobType)}</div></td>
+                <td class="text-right tabular cell-strong">${Number(o.packageLpa).toFixed(1)} LPA</td>
+                <td class="tabular nowrap">${window.UI.formatDate(o.joiningDate)}</td>
+                <td class="tabular nowrap">${window.UI.formatDate(o.acceptanceDeadline)}</td>
+                <td>${o.hasOfferLetter ? `<button type="button" class="btn btn-sm btn-outline" data-dl-letter="${o._id}">PDF</button>` : '<span class="cell-sub">None</span>'}</td>
+                <td>${window.UI.statusBadge(o.status)}</td>
+                <td>${['sent', 'expired'].includes(o.status) ? `<button type="button" class="btn btn-sm btn-danger" data-withdraw-offer="${o._id}">Withdraw</button>` : '<span class="cell-sub">—</span>'}</td>
+              </tr>`).join('')}</tbody>
+            </table></div>` : window.UI.emptyHtml('No offers issued yet', 'Mark an applicant as "selected" in Applicants & Resumes, then click Issue Offer.')}
+          </div>
+        </section>
+      `;
+
+      document.getElementById('co-offer-filter').addEventListener('click', () => renderOffers(document.getElementById('co-offer-status').value));
+      content.querySelectorAll('button[data-dl-letter]').forEach((b) =>
+        b.addEventListener('click', () => window.API.downloadFile(`/offers/${b.dataset.dlLetter}/letter`, 'offer_letter.pdf').catch((e) => window.UI.toast(e.message, 'error')))
+      );
+      content.querySelectorAll('button[data-withdraw-offer]').forEach((b) =>
+        b.addEventListener('click', () => {
+          window.UI.confirmModal({
+            title: 'Withdraw Offer',
+            message: 'Are you sure you want to withdraw this placement offer? The student will be notified.',
+            confirmLabel: 'Withdraw Offer',
+            danger: true,
+            onConfirm: async () => {
+              await window.API.request(`/offers/${b.dataset.withdrawOffer}/withdraw`, { method: 'PATCH', body: { reason: 'Withdrawn by recruiter.' } });
+              window.UI.toast('Offer withdrawn.', 'success');
+              renderOffers(statusFilter);
+            },
+          });
+        })
+      );
+    } catch (err) {
+      content.innerHTML = `<div class="alert alert-danger">${window.UI.esc(err.message)}</div>`;
     }
   }
 
@@ -527,7 +740,7 @@
       const c = await refreshCompany();
       content.innerHTML = `
         <section class="panel">
-          <div class="panel-header"><h2>Company Profile</h2>${window.UI.statusBadge(c.approvalStatus)}</div>
+          <div class="panel-header"><h2>Company Profile</h2>${window.UI.statusBadge(c.approvalStatus, companyStatusLabel(c.approvalStatus))}</div>
           <div class="panel-body">
             <form id="co-profile-form">
               <div class="form-grid">

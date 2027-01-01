@@ -4,11 +4,13 @@ const Job = require('../models/Job');
 const Student = require('../models/Student');
 const Company = require('../models/Company');
 const User = require('../models/User');
+const Offer = require('../models/Offer');
 const { AppError, sendSuccess, asyncHandler } = require('../utils/apiResponse');
-const { ROLES, APPLICATION_STATUSES, BRANCHES } = require('../utils/constants');
+const { ROLES, APPLICATION_STATUSES, BRANCHES, DRIVE_MODES, INTERVIEW_RESULTS } = require('../utils/constants');
 const { buildPagination, buildSort, paginationMeta, escapeRegex } = require('../utils/pagination');
 const { checkStudentEligibility } = require('../services/eligibilityService');
 const { logActivity } = require('../services/activityLogger');
+const { createNotification } = require('../services/notificationService');
 const { streamResumeFile } = require('./studentController');
 
 /**
@@ -189,7 +191,7 @@ const listApplications = asyncHandler(async (req, res) => {
         path: 'student',
         populate: { path: 'user', select: 'name email' },
       })
-      .populate('job', 'title location packageLpa deadline jobType')
+      .populate('job', 'title location packageLpa deadline jobType eligibility')
       .populate('company', 'companyName industry')
       .populate('statusHistory.changedBy', 'name role')
       .sort(sort)
@@ -198,12 +200,27 @@ const listApplications = asyncHandler(async (req, res) => {
     Application.countDocuments(filter),
   ]);
 
+  const appIds = applications.map((a) => a._id);
+  const offers = await Offer.find({ application: { $in: appIds } }).select('application status designation packageLpa isTestOffer');
+  const offerMap = new Map(offers.map((o) => [String(o.application), o.toJSON()]));
+
+  let rows = applications.map((a) => {
+    const obj = a.toJSON();
+    obj.offer = offerMap.get(String(a._id)) || null;
+    obj.eligibilityCheck = a.student && a.job ? checkStudentEligibility(a.student, { ...a.job.toObject(), isApproved: true, status: 'approved' }) : null;
+    return obj;
+  });
+
+  if (req.query.eligibleOnly === 'true') {
+    rows = rows.filter((r) => r.eligibilityCheck?.eligible);
+  }
+
   return sendSuccess(
     res,
     200,
     'Applications retrieved successfully.',
-    applications.map((a) => a.toJSON()),
-    paginationMeta(total, page, limit)
+    rows,
+    paginationMeta(req.query.eligibleOnly === 'true' ? rows.length : total, page, limit)
   );
 });
 
@@ -302,6 +319,15 @@ const updateApplicationStatus = asyncHandler(async (req, res) => {
     .populate('company', 'companyName industry')
     .populate('statusHistory.changedBy', 'name role');
 
+  await createNotification({
+    userId: application.student?.user?._id,
+    title: `Application ${status.toUpperCase()}: ${application.job?.title || 'Job'}`,
+    message: `Your application at ${application.company?.companyName || 'Company'} has been updated to "${status}".${note ? ` Note: ${String(note).trim()}` : ''}`,
+    type: status === 'selected' ? 'success' : status === 'rejected' ? 'warning' : 'info',
+    entityType: 'Application',
+    entityId: application._id,
+  });
+
   await logActivity({
     actor: req.user,
     actionType: `APPLICATION_${status.toUpperCase()}`,
@@ -312,6 +338,118 @@ const updateApplicationStatus = asyncHandler(async (req, res) => {
   });
 
   return sendSuccess(res, 200, `Application status updated to "${status}".`, updated.toJSON());
+});
+
+/**
+ * PATCH /api/applications/:id/interview
+ * Schedule an interview or update interview result/feedback.
+ */
+const scheduleOrUpdateInterview = asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  const {
+    round,
+    scheduledAt,
+    mode,
+    locationOrLink,
+    interviewer,
+    notes,
+    result,
+    feedback,
+  } = req.body;
+
+  const application = await Application.findById(id)
+    .populate('company', 'companyName user isApproved approvalStatus')
+    .populate('job', 'title')
+    .populate({ path: 'student', populate: { path: 'user', select: 'name email' } });
+
+  if (!application) {
+    throw new AppError('Application not found.', 404);
+  }
+
+  const isPrivileged = req.user.role === ROLES.ADMIN || req.user.role === ROLES.OFFICER;
+  const isCompanyOwner = req.user.role === ROLES.COMPANY && String(application.company?.user) === String(req.user._id);
+  if (!isPrivileged && !isCompanyOwner) {
+    throw new AppError('Access denied. You can only manage interviews for your own openings.', 403);
+  }
+  if (isCompanyOwner && (!application.company?.isApproved || application.company?.approvalStatus !== 'approved')) {
+    throw new AppError('Only verified companies can schedule or update interviews.', 403);
+  }
+
+  const current = application.interview ? application.interview.toObject() : {};
+  const nextInterview = {
+    ...current,
+    isScheduled: current.isScheduled || Boolean(scheduledAt),
+    round: round !== undefined ? String(round).trim() : (current.round || 'Technical Interview'),
+    scheduledAt: scheduledAt ? new Date(scheduledAt) : current.scheduledAt || null,
+    mode: mode && DRIVE_MODES.includes(mode) ? mode : (current.mode || 'virtual'),
+    locationOrLink: locationOrLink !== undefined ? String(locationOrLink).trim() : (current.locationOrLink || ''),
+    interviewer: interviewer !== undefined ? String(interviewer).trim() : (current.interviewer || ''),
+    notes: notes !== undefined ? String(notes).trim() : (current.notes || ''),
+    result: result && INTERVIEW_RESULTS.includes(result) ? result : (current.result || 'pending'),
+    feedback: feedback !== undefined ? String(feedback).trim() : (current.feedback || ''),
+    updatedBy: req.user._id,
+    updatedAt: new Date(),
+  };
+
+  if (nextInterview.scheduledAt && Number.isNaN(new Date(nextInterview.scheduledAt).getTime())) {
+    throw new AppError('Please provide a valid interview date and time.', 400);
+  }
+
+  application.interview = nextInterview;
+
+  // Automatically shortlist applied candidates when an interview is scheduled
+  const isNewSchedule = Boolean(scheduledAt) && !result;
+  if (application.status === 'applied' && nextInterview.isScheduled) {
+    application.status = 'shortlisted';
+    application.statusHistory.push({
+      status: 'shortlisted',
+      changedBy: req.user._id,
+      changedByRole: req.user.role,
+      note: `Interview scheduled: ${nextInterview.round} (${nextInterview.mode}).`,
+      changedAt: new Date(),
+    });
+  } else if (scheduledAt || result) {
+    application.statusHistory.push({
+      status: application.status,
+      changedBy: req.user._id,
+      changedByRole: req.user.role,
+      note: result
+        ? `Interview result updated to "${nextInterview.result}"${nextInterview.feedback ? ` — ${nextInterview.feedback}` : ''}.`
+        : `Interview updated: ${nextInterview.round} (${nextInterview.mode}).`,
+      changedAt: new Date(),
+    });
+  }
+
+  await application.save();
+
+  const updated = await Application.findById(application._id)
+    .populate({ path: 'student', populate: { path: 'user', select: 'name email' } })
+    .populate('job', 'title location packageLpa')
+    .populate('company', 'companyName industry')
+    .populate('statusHistory.changedBy', 'name role');
+
+  await createNotification({
+    userId: application.student?.user?._id,
+    title: isNewSchedule
+      ? `Interview Scheduled: ${application.company?.companyName || 'Company'}`
+      : `Interview Update: ${application.job?.title || 'Job'}`,
+    message: result
+      ? `Interview result for "${application.job?.title}" is "${nextInterview.result}".${nextInterview.feedback ? ` Feedback: ${nextInterview.feedback}` : ''}`
+      : `${nextInterview.round} scheduled${nextInterview.scheduledAt ? ` on ${new Date(nextInterview.scheduledAt).toLocaleString('en-IN')}` : ''} (${nextInterview.mode}).${nextInterview.locationOrLink ? ` Details: ${nextInterview.locationOrLink}` : ''}`,
+    type: nextInterview.result === 'passed' ? 'success' : nextInterview.result === 'failed' ? 'warning' : 'info',
+    entityType: 'Application',
+    entityId: application._id,
+  });
+
+  await logActivity({
+    actor: req.user,
+    actionType: result ? 'INTERVIEW_RESULT_UPDATED' : 'INTERVIEW_SCHEDULED',
+    entityType: 'Application',
+    entityId: application._id,
+    description: `${application.student?.rollNumber || 'Student'} (${application.job?.title}): ${result ? `Interview result -> ${nextInterview.result}` : `Scheduled ${nextInterview.round}`}`,
+  });
+
+  return sendSuccess(res, 200, result ? 'Interview result updated.' : 'Interview scheduled successfully.', updated.toJSON());
 });
 
 /**
@@ -392,6 +530,7 @@ module.exports = {
   listApplications,
   getApplicationById,
   updateApplicationStatus,
+  scheduleOrUpdateInterview,
   withdrawApplication,
   downloadApplicationResume,
 };

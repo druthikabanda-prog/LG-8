@@ -1,5 +1,22 @@
 const mongoose = require('mongoose');
-const { APPLICATION_STATUSES } = require('../utils/constants');
+const { APPLICATION_STATUSES, DRIVE_MODES, INTERVIEW_RESULTS } = require('../utils/constants');
+
+const interviewSchema = new mongoose.Schema(
+  {
+    isScheduled: { type: Boolean, default: false },
+    round: { type: String, trim: true, default: 'Technical Interview', maxlength: [100, 'Round name too long'] },
+    scheduledAt: { type: Date, default: null },
+    mode: { type: String, enum: DRIVE_MODES, default: 'virtual' },
+    locationOrLink: { type: String, trim: true, default: '', maxlength: [300, 'Location or meeting link too long'] },
+    interviewer: { type: String, trim: true, default: '', maxlength: [120, 'Interviewer name too long'] },
+    notes: { type: String, trim: true, default: '', maxlength: [500, 'Interview notes too long'] },
+    result: { type: String, enum: INTERVIEW_RESULTS, default: 'pending' },
+    feedback: { type: String, trim: true, default: '', maxlength: [500, 'Feedback too long'] },
+    updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    updatedAt: { type: Date, default: null },
+  },
+  { _id: false }
+);
 
 const statusHistorySchema = new mongoose.Schema(
   {
@@ -76,6 +93,10 @@ const applicationSchema = new mongoose.Schema(
       originalFilename: { type: String, default: null },
       storedFilename: { type: String, default: null },
       uploadedAt: { type: Date, default: null },
+    },
+    interview: {
+      type: interviewSchema,
+      default: () => ({}),
     },
   },
   {

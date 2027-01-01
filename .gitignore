@@ -8,6 +8,8 @@ node_modules/
 # Uploaded files & runtime databases
 backend/uploads/resumes/*
 !backend/uploads/resumes/.gitkeep
+backend/uploads/offers/*
+!backend/uploads/offers/.gitkeep
 backend/sqlite/*.sqlite
 backend/sqlite/*.sqlite-journal
 backend/sqlite/*.sqlite-wal

@@ -26,10 +26,29 @@
     return studentProfile;
   }
 
+  async function refreshUnreadBadge() {
+    try {
+      const badge = document.getElementById('notif-unread-badge');
+      if (!badge) return;
+      const res = await window.API.request('/notifications/my?limit=1');
+      const count = res.data?.unreadCount || 0;
+      if (count > 0) {
+        badge.textContent = count > 99 ? '99+' : String(count);
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+    } catch {
+      // Non-blocking badge update
+    }
+  }
+
   const titles = {
     overview: 'Student Overview',
     jobs: 'Job Opportunities',
     applications: 'My Applications',
+    offers: 'My Placement Offers',
+    notifications: 'Notifications',
     drives: 'Placement Drives Schedule',
     profile: 'Profile & Resume',
   };
@@ -47,8 +66,11 @@
     if (valid === 'overview') renderOverview();
     else if (valid === 'jobs') renderJobs();
     else if (valid === 'applications') renderApplications();
+    else if (valid === 'offers') renderOffers();
+    else if (valid === 'notifications') renderNotifications();
     else if (valid === 'drives') renderDrives();
     else if (valid === 'profile') renderProfile();
+    refreshUnreadBadge();
   }
 
   navButtons.forEach((btn) => btn.addEventListener('click', () => setSection(btn.dataset.section)));
@@ -413,6 +435,14 @@
             </div>
           </div>
           ${a.coverNote ? `<div class="cell-sub" style="padding:0.6rem 0.85rem;background:var(--bg-ivory);border-left:2px solid var(--gold);color:var(--text-secondary);"><strong>Cover Note:</strong> ${window.UI.esc(a.coverNote)}</div>` : ''}
+          ${a.interview?.isScheduled ? `<div class="alert alert-info" style="font-size:0.84rem;margin:0.65rem 0 0;">
+            <strong>Interview:</strong> ${window.UI.esc(a.interview.round || 'Interview')} (${window.UI.esc(a.interview.mode || 'virtual')})
+            ${a.interview.scheduledAt ? ` &middot; ${window.UI.formatDateTime(a.interview.scheduledAt)}` : ''}
+            &middot; Result: ${window.UI.statusBadge(a.interview.result || 'pending')}
+            ${a.interview.locationOrLink ? `<div class="cell-sub"><strong>Venue / Link:</strong> ${window.UI.esc(a.interview.locationOrLink)}</div>` : ''}
+            ${a.interview.interviewer ? `<div class="cell-sub"><strong>Interviewer:</strong> ${window.UI.esc(a.interview.interviewer)}</div>` : ''}
+            ${a.interview.feedback ? `<div class="cell-sub"><strong>Feedback:</strong> ${window.UI.esc(a.interview.feedback)}</div>` : ''}
+          </div>` : ''}
           <div class="timeline">
             ${(a.statusHistory || [])
               .map(
@@ -685,6 +715,120 @@
           btn.textContent = 'Upload PDF Resume';
         }
       });
+    } catch (err) {
+      content.innerHTML = `<div class="alert alert-danger">${window.UI.esc(err.message)}</div>`;
+    }
+  }
+
+  async function renderOffers() {
+    content.innerHTML = window.UI.loadingHtml('Loading your placement offers...');
+    try {
+      const res = await window.API.request('/offers/my');
+      const offers = res.data || [];
+
+      if (!offers.length) {
+        content.innerHTML = `<section class="panel"><div class="panel-header"><h2>My Placement Offers</h2></div><div class="panel-body">${window.UI.emptyHtml('No placement offers yet', 'Offers issued by verified companies will appear here once you are selected.')}</div></section>`;
+        return;
+      }
+
+      content.innerHTML = offers
+        .map(
+          (o) => `
+        <article class="dossier-card" style="margin-bottom:1.15rem;">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:0.75rem;">
+            <div>
+              <h3>${window.UI.esc(o.designation)} ${o.isTestOffer ? `<span class="badge badge-gold">TEST OFFER</span>` : ''}</h3>
+              <div class="dossier-company">${window.UI.esc(o.company?.companyName || 'Company')} &middot; ${Number(o.packageLpa).toFixed(1)} LPA &middot; ${window.UI.esc(o.location)}</div>
+              <div class="cell-sub tabular">Employment: ${window.UI.esc(o.jobType)} &middot; Joining: ${window.UI.formatDate(o.joiningDate)} &middot; Respond by: ${window.UI.formatDate(o.acceptanceDeadline)}</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap;">
+              ${window.UI.statusBadge(o.status)}
+              ${o.hasOfferLetter ? `<button type="button" class="btn btn-sm btn-outline" data-st-dl-offer="${o._id}">Download Offer Letter PDF</button>` : ''}
+            </div>
+          </div>
+          ${o.instructions ? `<div class="alert alert-info" style="font-size:0.85rem;margin-top:0.8rem;"><strong>Instructions:</strong> ${window.UI.esc(o.instructions)}</div>` : ''}
+          ${o.studentResponseNote ? `<div class="cell-sub" style="margin-top:0.5rem;"><strong>Your response note:</strong> ${window.UI.esc(o.studentResponseNote)}</div>` : ''}
+          ${o.withdrawnReason ? `<div class="alert alert-warning" style="font-size:0.84rem;margin-top:0.65rem;"><strong>Withdrawn:</strong> ${window.UI.esc(o.withdrawnReason)}</div>` : ''}
+          ${o.status === 'sent' ? `<div style="display:flex;gap:0.65rem;margin-top:0.9rem;flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary btn-sm" data-offer-accept="${o._id}">Accept Offer</button>
+            <button type="button" class="btn btn-danger btn-sm" data-offer-decline="${o._id}">Decline Offer</button>
+          </div>` : ''}
+        </article>`
+        )
+        .join('');
+
+      content.querySelectorAll('button[data-st-dl-offer]').forEach((b) =>
+        b.addEventListener('click', () => window.API.downloadFile(`/offers/${b.dataset.stDlOffer}/letter`, 'offer_letter.pdf').catch((e) => window.UI.toast(e.message, 'error')))
+      );
+
+      const handleDecision = (offerId, decision) => {
+        window.UI.confirmModal({
+          title: decision === 'accept' ? 'Accept Placement Offer' : 'Decline Placement Offer',
+          message: decision === 'accept'
+            ? 'Confirm accepting this placement offer? The recruiter will be notified immediately.'
+            : 'Are you sure you want to decline this placement offer? This action cannot be undone.',
+          confirmLabel: decision === 'accept' ? 'Accept Offer' : 'Decline Offer',
+          danger: decision === 'decline',
+          onConfirm: async () => {
+            await window.API.request(`/offers/${offerId}/respond`, { method: 'PATCH', body: { decision } });
+            window.UI.toast(`Offer ${decision === 'accept' ? 'accepted' : 'declined'}.`, 'success');
+            renderOffers();
+          },
+        });
+      };
+
+      content.querySelectorAll('button[data-offer-accept]').forEach((b) =>
+        b.addEventListener('click', () => handleDecision(b.dataset.offerAccept, 'accept'))
+      );
+      content.querySelectorAll('button[data-offer-decline]').forEach((b) =>
+        b.addEventListener('click', () => handleDecision(b.dataset.offerDecline, 'decline'))
+      );
+    } catch (err) {
+      content.innerHTML = `<div class="alert alert-danger">${window.UI.esc(err.message)}</div>`;
+    }
+  }
+
+  async function renderNotifications() {
+    content.innerHTML = window.UI.loadingHtml('Loading notifications...');
+    try {
+      const res = await window.API.request('/notifications/my?limit=60');
+      const { items = [], unreadCount = 0 } = res.data || {};
+      content.innerHTML = `
+        <section class="panel">
+          <div class="panel-header">
+            <h2>Notifications (${unreadCount} unread)</h2>
+            ${unreadCount > 0 ? `<button type="button" class="btn btn-outline btn-sm" id="notif-read-all">Mark All Read</button>` : ''}
+          </div>
+          <div class="panel-body">
+            ${items.length ? items.map((n) => `
+              <div class="ledger-row" style="${n.isRead ? 'opacity:0.75;' : 'border-left:3px solid var(--gold);padding-left:0.85rem;'}">
+                <div>
+                  <div class="cell-strong">${window.UI.esc(n.title)} ${!n.isRead ? '<span class="badge badge-gold">NEW</span>' : ''}</div>
+                  <div class="cell-sub" style="margin-top:0.2rem;color:var(--text-secondary);">${window.UI.esc(n.message)}</div>
+                  <div class="cell-sub tabular" style="margin-top:0.2rem;">${window.UI.formatDateTime(n.createdAt)}</div>
+                </div>
+                ${!n.isRead ? `<button type="button" class="btn btn-sm btn-outline" data-mark-read="${n._id}">Mark Read</button>` : ''}
+              </div>
+            `).join('') : window.UI.emptyHtml('No notifications yet', 'Updates about verification, interviews, and offers will appear here.')}
+          </div>
+        </section>
+      `;
+
+      const readAllBtn = document.getElementById('notif-read-all');
+      if (readAllBtn) {
+        readAllBtn.addEventListener('click', async () => {
+          await window.API.request('/notifications/read-all', { method: 'PATCH' });
+          renderNotifications();
+          refreshUnreadBadge();
+        });
+      }
+      content.querySelectorAll('button[data-mark-read]').forEach((b) =>
+        b.addEventListener('click', async () => {
+          await window.API.request(`/notifications/${b.dataset.markRead}/read`, { method: 'PATCH' });
+          renderNotifications();
+          refreshUnreadBadge();
+        })
+      );
     } catch (err) {
       content.innerHTML = `<div class="alert alert-danger">${window.UI.esc(err.message)}</div>`;
     }

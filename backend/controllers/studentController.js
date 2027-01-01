@@ -10,6 +10,7 @@ const { ROLES, BRANCHES } = require('../utils/constants');
 const { buildPagination, buildSort, paginationMeta, escapeRegex } = require('../utils/pagination');
 const { isValidPdfSignature, safeDeleteFile, sanitizeOriginalFilename } = require('../utils/fileValidator');
 const { logActivity } = require('../services/activityLogger');
+const { createNotification } = require('../services/notificationService');
 
 /**
  * GET /api/students/me
@@ -268,6 +269,17 @@ const verifyStudent = asyncHandler(async (req, res) => {
   student.verifiedBy = req.user._id;
   student.verifiedAt = new Date();
   await student.save();
+
+  await createNotification({
+    userId: student.user?._id,
+    title: student.isVerified ? 'Academic Profile Verified' : 'Profile Verification Update',
+    message: student.isVerified
+      ? 'Your academic profile has been verified by the Placement Officer. You can now apply for eligible job openings.'
+      : `Your academic profile is currently marked unverified.${student.verificationNotes ? ` Note: ${student.verificationNotes}` : ''}`,
+    type: student.isVerified ? 'success' : 'warning',
+    entityType: 'Student',
+    entityId: student._id,
+  });
 
   await logActivity({
     actor: req.user,

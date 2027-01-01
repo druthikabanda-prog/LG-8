@@ -21,6 +21,9 @@
     arrowLeft: '<line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/>',
     arrowRight: '<line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/>',
     logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>',
+    offer: '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>',
+    bell: '<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>',
+    calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
   };
 
   function icon(name, className = 'icon') {
@@ -95,20 +98,29 @@
     const normalized = s.replace(/^already\s+/, '');
     const map = {
       approved: 'badge-positive',
+      accepted: 'badge-positive',
+      passed: 'badge-positive',
       selected: 'badge-positive',
       verified: 'badge-positive',
       completed: 'badge-positive',
       active: 'badge-positive',
       eligible: 'badge-positive',
       shortlisted: 'badge-purple',
+      sent: 'badge-info',
+      rescheduled: 'badge-pending',
       pending: 'badge-pending',
       unverified: 'badge-pending',
       scheduled: 'badge-info',
       ongoing: 'badge-info',
       applied: 'badge-info',
       rejected: 'badge-negative',
+      declined: 'badge-negative',
+      failed: 'badge-negative',
+      'no-show': 'badge-negative',
       cancelled: 'badge-negative',
       inactive: 'badge-negative',
+      expired: 'badge-neutral',
+      withdrawn: 'badge-neutral',
       closed: 'badge-neutral',
     };
     const label = labelOverride || status;

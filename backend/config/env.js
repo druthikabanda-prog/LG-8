@@ -46,6 +46,10 @@ const RESUME_UPLOAD_DIR = IS_VERCEL
   ? path.join('/tmp', 'uploads', 'resumes')
   : path.resolve(__dirname, '..', 'uploads', 'resumes');
 
+const OFFER_UPLOAD_DIR = IS_VERCEL
+  ? path.join('/tmp', 'uploads', 'offers')
+  : path.resolve(__dirname, '..', 'uploads', 'offers');
+
 const FRONTEND_DIR = path.resolve(__dirname, '..', '..', 'frontend');
 
 module.exports = {
@@ -63,6 +67,7 @@ module.exports = {
   RATE_LIMIT_MAX_REQUESTS: 300,
   AUTH_RATE_LIMIT_MAX_REQUESTS: 30,
   RESUME_UPLOAD_DIR,
+  OFFER_UPLOAD_DIR,
   FRONTEND_DIR,
   SQLITE_DB_PATH,
   extractDbNameFromUrl,

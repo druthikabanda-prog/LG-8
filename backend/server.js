@@ -19,6 +19,8 @@ const jobRoutes = require('./routes/jobRoutes');
 const applicationRoutes = require('./routes/applicationRoutes');
 const driveRoutes = require('./routes/driveRoutes');
 const reportRoutes = require('./routes/reportRoutes');
+const offerRoutes = require('./routes/offerRoutes');
+const notificationRoutes = require('./routes/notificationRoutes');
 
 function createApp() {
   const app = express();
@@ -138,6 +140,8 @@ function createApp() {
   app.use('/api/applications', applicationRoutes);
   app.use('/api/drives', driveRoutes);
   app.use('/api/reports', reportRoutes);
+  app.use('/api/offers', offerRoutes);
+  app.use('/api/notifications', notificationRoutes);
 
   // Unknown API routes return consistent JSON 404
   app.use('/api/*', notFoundHandler);

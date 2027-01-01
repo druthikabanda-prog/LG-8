@@ -23,6 +23,7 @@
     companies: 'Company Approvals',
     jobs: 'Job Posting Approvals',
     applications: 'Applications & Selections',
+    offers: 'Placement Offers Monitor',
     drives: 'SQLite Placement Drives',
     reports: 'Analytics & CSV Exports',
   };
@@ -42,6 +43,7 @@
     else if (valid === 'companies') renderCompanies();
     else if (valid === 'jobs') renderJobs();
     else if (valid === 'applications') renderApplications();
+    else if (valid === 'offers') renderOffers();
     else if (valid === 'drives') renderDrives();
     else if (valid === 'reports') renderReports();
   }
@@ -110,6 +112,26 @@
             <div class="kpi-label">Selected Students</div>
             <div class="kpi-value">${overview.selectedStudents}</div>
             <div class="kpi-sub">${overview.totalDrives} drives scheduled</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Interviews Scheduled</div>
+            <div class="kpi-value">${overview.interviewsScheduled || 0}</div>
+            <div class="kpi-sub">${overview.interviewsPassed || 0} passed</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Offers Issued</div>
+            <div class="kpi-value">${overview.totalOffersIssued || 0}</div>
+            <div class="kpi-sub">${overview.offersSent || 0} awaiting response</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Offers Accepted</div>
+            <div class="kpi-value text-positive">${overview.offersAccepted || 0}</div>
+            <div class="kpi-sub">confirmed placements</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Total Applications</div>
+            <div class="kpi-value">${overview.totalApplications || 0}</div>
+            <div class="kpi-sub">${overview.placementRate || 0}% placement rate</div>
           </div>
         </div>
         <div class="chart-grid">
@@ -715,6 +737,57 @@
         });
       },
     });
+  }
+
+  async function renderOffers(statusFilter = '') {
+    content.innerHTML = window.UI.loadingHtml('Loading placement offers...');
+    try {
+      const qs = new URLSearchParams({ limit: 50 });
+      if (statusFilter) qs.set('status', statusFilter);
+      const res = await window.API.request(`/offers?${qs}`);
+      const offers = res.data || [];
+      const counts = res.meta?.statusCounts || {};
+      content.innerHTML = `
+        <div class="kpi-grid" style="grid-template-columns:repeat(5,minmax(0,1fr));">
+          <div class="kpi-card"><div class="kpi-label">Sent</div><div class="kpi-value">${counts.sent || 0}</div></div>
+          <div class="kpi-card"><div class="kpi-label">Accepted</div><div class="kpi-value text-positive">${counts.accepted || 0}</div></div>
+          <div class="kpi-card"><div class="kpi-label">Declined</div><div class="kpi-value">${counts.declined || 0}</div></div>
+          <div class="kpi-card"><div class="kpi-label">Expired</div><div class="kpi-value">${counts.expired || 0}</div></div>
+          <div class="kpi-card"><div class="kpi-label">Withdrawn</div><div class="kpi-value">${counts.withdrawn || 0}</div></div>
+        </div>
+        <section class="panel">
+          <div class="panel-header"><h2>All Issued Placement Offers</h2></div>
+          <div class="panel-body">
+            <div class="filter-bar">
+              <select id="of-offer-status" class="form-control">
+                <option value="">All Statuses</option>
+                ${['sent', 'accepted', 'declined', 'expired', 'withdrawn'].map((st) => `<option value="${st}" ${statusFilter === st ? 'selected' : ''}>${st}</option>`).join('')}
+              </select>
+              <button type="button" class="btn btn-outline btn-sm" id="of-offer-filter">Filter</button>
+            </div>
+            ${offers.length ? `<div class="table-wrap"><table>
+              <thead><tr><th>Student</th><th>Company</th><th>Designation</th><th class="text-right">Package</th><th>Joining</th><th>Deadline</th><th>Letter</th><th>Status</th></tr></thead>
+              <tbody>${offers.map((o) => `<tr>
+                <td><div class="cell-strong">${window.UI.esc(o.studentName)}</div><div class="cell-sub">${window.UI.esc(o.student?.rollNumber || '')}</div></td>
+                <td>${window.UI.esc(o.company?.companyName || '—')}</td>
+                <td>${window.UI.esc(o.designation)}${o.isTestOffer ? ` <span class="badge badge-gold">TEST</span>` : ''}</td>
+                <td class="text-right tabular cell-strong">${Number(o.packageLpa).toFixed(1)} LPA</td>
+                <td class="tabular nowrap">${window.UI.formatDate(o.joiningDate)}</td>
+                <td class="tabular nowrap">${window.UI.formatDate(o.acceptanceDeadline)}</td>
+                <td>${o.hasOfferLetter ? `<button type="button" class="btn btn-sm btn-outline" data-of-dl-letter="${o._id}">PDF</button>` : '<span class="cell-sub">None</span>'}</td>
+                <td>${window.UI.statusBadge(o.status)}</td>
+              </tr>`).join('')}</tbody>
+            </table></div>` : window.UI.emptyHtml('No placement offers issued yet')}
+          </div>
+        </section>
+      `;
+      document.getElementById('of-offer-filter').addEventListener('click', () => renderOffers(document.getElementById('of-offer-status').value));
+      content.querySelectorAll('button[data-of-dl-letter]').forEach((b) =>
+        b.addEventListener('click', () => window.API.downloadFile(`/offers/${b.dataset.ofDlLetter}/letter`, 'offer_letter.pdf').catch((e) => window.UI.toast(e.message, 'error')))
+      );
+    } catch (err) {
+      content.innerHTML = `<div class="alert alert-danger">${window.UI.esc(err.message)}</div>`;
+    }
   }
 
   async function renderReports() {

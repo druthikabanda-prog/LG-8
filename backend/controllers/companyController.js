@@ -7,6 +7,7 @@ const { AppError, sendSuccess, asyncHandler } = require('../utils/apiResponse');
 const { ROLES, COMPANY_APPROVAL_STATUSES } = require('../utils/constants');
 const { buildPagination, buildSort, paginationMeta, escapeRegex } = require('../utils/pagination');
 const { logActivity } = require('../services/activityLogger');
+const { createNotification } = require('../services/notificationService');
 
 /**
  * POST /api/companies/register
@@ -255,6 +256,17 @@ const approveCompany = asyncHandler(async (req, res) => {
   company.approvedBy = req.user._id;
   company.approvedAt = new Date();
   await company.save();
+
+  await createNotification({
+    userId: company.user?._id,
+    title: nextStatus === 'approved' ? 'Company Verified' : `Company Status: ${nextStatus.toUpperCase()}`,
+    message: nextStatus === 'approved'
+      ? `${company.companyName} has been verified. You can now post job openings and issue placement offers.`
+      : `Your company verification status is "${nextStatus}".${company.approvalNotes ? ` Note: ${company.approvalNotes}` : ''}`,
+    type: nextStatus === 'approved' ? 'success' : 'warning',
+    entityType: 'Company',
+    entityId: company._id,
+  });
 
   await logActivity({
     actor: req.user,

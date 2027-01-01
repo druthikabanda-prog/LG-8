@@ -3,7 +3,7 @@ const { body, param } = require('express-validator');
 const applicationController = require('../controllers/applicationController');
 const { authenticate, authorize } = require('../middleware/auth');
 const { handleValidation } = require('../middleware/validate');
-const { ROLES, APPLICATION_STATUSES } = require('../utils/constants');
+const { ROLES, APPLICATION_STATUSES, DRIVE_MODES, INTERVIEW_RESULTS } = require('../utils/constants');
 
 const router = express.Router();
 
@@ -47,6 +47,24 @@ router.patch(
   ],
   handleValidation,
   applicationController.updateApplicationStatus
+);
+
+router.patch(
+  '/:id/interview',
+  authorize(ROLES.ADMIN, ROLES.OFFICER, ROLES.COMPANY),
+  [
+    param('id').isMongoId().withMessage('Invalid application ID.'),
+    body('round').optional().trim().isLength({ min: 2, max: 100 }),
+    body('scheduledAt').optional({ checkFalsy: true }).isISO8601().withMessage('Valid interview date/time is required.'),
+    body('mode').optional().isIn(DRIVE_MODES).withMessage('Invalid interview mode.'),
+    body('locationOrLink').optional().trim().isLength({ max: 300 }),
+    body('interviewer').optional().trim().isLength({ max: 120 }),
+    body('notes').optional().trim().isLength({ max: 500 }),
+    body('result').optional().isIn(INTERVIEW_RESULTS).withMessage('Invalid interview result.'),
+    body('feedback').optional().trim().isLength({ max: 500 }),
+  ],
+  handleValidation,
+  applicationController.scheduleOrUpdateInterview
 );
 
 module.exports = router;

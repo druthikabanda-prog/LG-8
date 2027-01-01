@@ -3,6 +3,7 @@ const Student = require('../models/Student');
 const Company = require('../models/Company');
 const Job = require('../models/Job');
 const Application = require('../models/Application');
+const Offer = require('../models/Offer');
 const { getAsync } = require('../config/sqlite');
 const { toCsvRow } = require('../utils/csvHelper');
 
@@ -23,6 +24,9 @@ async function getPlacementSummary() {
     companyStatsAgg,
     packageStatsAgg,
     driveCounts,
+    interviewsScheduled,
+    interviewsPassed,
+    offerCountsAgg,
   ] = await Promise.all([
     Student.countDocuments(),
     Student.countDocuments({ isVerified: true }),
@@ -187,7 +191,19 @@ async function getPlacementSummary() {
         SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) AS completedDrives
        FROM drives`
     ).catch(() => ({ totalDrives: 0, scheduledDrives: 0, completedDrives: 0 })),
+    Application.countDocuments({ 'interview.isScheduled': true }),
+    Application.countDocuments({ 'interview.result': 'passed' }),
+    Offer.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
   ]);
+
+  const offerBreakdown = { sent: 0, accepted: 0, declined: 0, expired: 0, withdrawn: 0 };
+  let totalOffersIssued = 0;
+  for (const row of offerCountsAgg) {
+    if (Object.prototype.hasOwnProperty.call(offerBreakdown, row._id)) {
+      offerBreakdown[row._id] = row.count;
+      totalOffersIssued += row.count;
+    }
+  }
 
   const statusBreakdown = {
     applied: 0,
@@ -252,7 +268,13 @@ async function getPlacementSummary() {
       totalDrives: driveCounts?.totalDrives || 0,
       scheduledDrives: driveCounts?.scheduledDrives || 0,
       completedDrives: driveCounts?.completedDrives || 0,
+      interviewsScheduled,
+      interviewsPassed,
+      totalOffersIssued,
+      offersAccepted: offerBreakdown.accepted,
+      offersSent: offerBreakdown.sent,
     },
+    offerBreakdown,
     statusBreakdown,
     branchWise,
     companyWise,
